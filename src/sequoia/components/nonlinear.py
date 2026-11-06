@@ -596,11 +596,13 @@ class SPDCCrystal(Component):
         idx_pump, idx_s, idx_i = (pol_of[ch] for ch in (letters[1], letters[2][0], letters[2][1]))
         w = light.coherency.sum(axis=0)
         fraction = float(np.real(w[idx_pump, idx_pump]) / np.real(w[0, 0] + w[1, 1]))
-        if fraction < 0.99:
+        if fraction < 0.95:
             ctx.warn(
                 "pump_polarization",
                 f"only {100 * fraction:.1f}% of the pump power is polarized along the "
-                f"{'e' if letters[1] == 'e' else 'o'} axis required by {p.pm_type}",
+                f"{'e' if letters[1] == 'e' else 'o'} axis required by {p.pm_type} "
+                f"({'H' if idx_pump == 0 else 'V'} here); the pair rate scales with that fraction. "
+                "Check the pump polarization angle, wave plates and polarization extinction ratio",
             )
         power_mw = light.power * fraction * 1e3
         if power_mw <= 0.0:

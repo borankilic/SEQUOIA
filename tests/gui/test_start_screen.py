@@ -29,6 +29,7 @@ EXPECTED = {
     "hom",
     "bell_test",
     "fock_hom",
+    "sagnac_bell",
 }
 
 
