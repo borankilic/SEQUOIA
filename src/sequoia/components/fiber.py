@@ -178,6 +178,33 @@ class FiberCoupler(_Optic):
         return [("out", out)]
 
 
+class CollimatorSettings(Settings):
+    defocus: Length = Scalar(value=0.0, unit="m")
+
+
+@register("fiber", "FiberCollimator")
+class FiberCollimator(_Optic):
+    # lens f (+ defocus) from the fiber tip: collimated waist w_out = lambda f / (pi w_fiber)
+    Params = CouplerParams
+    Settings = CollimatorSettings
+
+    def ports(self):
+        return (PortSpec("in", FIBER, IN), PortSpec("out", FREE, OUT))
+
+    def propagate(self, port, beam, ctx):
+        p = self.params
+        f = p.focal_length.si
+        aperture = None if p.clear_aperture is None else p.clear_aperture.si / 2.0
+        mode = beam.mode.propagate(f + self.settings.defocus.si).apply(thin_lens(f))
+        clip = self._clip(beam.through(ctx.subject, mode=mode), ctx, aperture, ctx.subject)
+        amplitude = sqrt_power(spectral(p.transmission, beam.wavelengths) * clip)
+        jones = diag_jones(amplitude, amplitude)
+        out = beam.through(
+            ctx.subject, jones, mode=mode, opl=f + self.settings.defocus.si, offset=beam.offset
+        )
+        return [("out", out)]
+
+
 class FiberBeamSplitterParams(OpticParams):
     split_ratio: Dimensionless | Curve = Scalar(value=0.5)
     transmission: Dimensionless | Curve = Unity

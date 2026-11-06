@@ -101,6 +101,7 @@ Every optic can carry the quality data of a catalogue "specifications" tab:
 | `transmission`, `reflectance`, ... curves | filters, mirrors, splitters | full spectral dependence; `angle_of_incidence` blue-shifts filter edges |
 
 | `FockSource` (`photons_per_pulse`, `distinguishability_tag`) | sources | exactly N photons per pulse: classically a pulsed beam of mean power N h nu f, and the occupation read by the Fock backend; emits no pairs |
+| `FiberCollimator` (`focal_length`, `clear_aperture`, `transmission`; setting `defocus`) | fiber | launches fiber light into free space (fiber port in, free-space port out): the fiber mode expanded by a lens f from the tip, collimated waist lambda f / (pi w_fiber). `FiberCoupler` is the opposite direction (free space into fiber); a collimator facing an identical coupler is mode matched. Its `mode: to_free` setting still works but the collimator part is clearer |
 | `PhaseShifter` (`phase`, `axis` both/H/V) | polarization | explicit phase e^{i phi} on both polarizations or on one linear component; a phase of pi equals a lambda/2 change of the link length in that arm (path phase is already modelled, do not add both) |
 
 Splitters whose transmitted and reflected fractions add up to more than 1 are rejected.

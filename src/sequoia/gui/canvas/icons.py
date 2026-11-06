@@ -437,6 +437,16 @@ def _coupler(k: _Ctx):
     k.line(0.5, 0, 0.95, 0, k.accent, 1.8)
 
 
+@_icon("FiberCollimator")
+def _collimator(k: _Ctx):
+    k.line(-0.95, 0, -0.5, 0, k.accent, 1.8)
+    k.rect(-0.8, -0.16, -0.3, 0.16, _alpha(k.color, 60))
+    k.line(-0.3, -0.07, 0.35, -0.42, k.accent, 0.9)
+    k.line(-0.3, 0.07, 0.35, 0.42, k.accent, 0.9)
+    k.biconvex(0.4, 0.5, 0.12, _alpha(k.accent, 50))
+    k.arrow(0.52, 0, 0.95, 0, k.accent, 0.9, 0.1)
+
+
 @_icon("Photodiode")
 def _photodiode(k: _Ctx):
     k.ellipse(0.1, 0.1, 0.58, 0.58, _alpha(k.color, 25))

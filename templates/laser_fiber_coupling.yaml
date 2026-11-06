@@ -1,5 +1,8 @@
 name: laser to fiber coupling
-description: 780 nm laser, 2:1 telescope, two mirrors, fiber launch, 2 m SMF, collimator, photodiode
+description: >
+  780 nm laser, 2:1 telescope (mode matching), two mirrors, fiber coupler (free space -> fiber),
+  2 m SMF, fiber collimator (fiber -> free space), photodiode. The collimated output waist is
+  lambda f / (pi w_fiber), about 1.1 mm for f = 11 mm.
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: tele1, part: freespace/lens_f50mm, position: [5, 0]}
@@ -7,7 +10,7 @@ instances:
   - {id: m1, part: freespace/mirror_ideal, position: [17, 0], rotation: 45}
   - {id: m2, part: freespace/mirror_ideal, position: [17, 5], rotation: 45}
   - {id: launch, part: fiber/coupler_f11mm, position: [22, 5]}
-  - {id: recv, part: fiber/coupler_f11mm, position: [30, 5], settings: {mode: to_free}}
+  - {id: recv, part: fiber/collimator_f11mm, position: [30, 5]}
   - {id: pd, part: detectors/photodiode_generic, position: [36, 5]}
 links:
   - {id: s1, kind: free_space, from: laser.out, to: tele1.in, length: 50 mm}
@@ -20,3 +23,4 @@ links:
 probes:
   - {id: beam_at_launch, part: probes/beam_profiler, link: s5}
   - {id: fiber_power, part: probes/power_meter, link: f1}
+  - {id: beam_out, part: probes/beam_profiler, link: s6}

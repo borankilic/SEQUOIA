@@ -441,6 +441,18 @@ def fibers():
                 "wavefront_error": 0.05,
             },
         )
+    for f, name in ((4.5, "f4p5mm"), (7.5, "f7p5mm"), (11.0, "f11mm"), (15.0, "f15mm")):
+        add(
+            f"fiber/collimator_{name}",
+            "FiberCollimator",
+            f"FC fiber collimator (fiber -> free space) f = {f} mm",
+            {
+                "focal_length": q(f, "mm"),
+                "clear_aperture": q(f * 0.9, "mm"),
+                "transmission": 0.98,
+                "wavefront_error": 0.05,
+            },
+        )
     for wl, name in ((633, "633"), (1550, "1550")):
         add(
             f"fiber/beamsplitter_50_50_{name}",
