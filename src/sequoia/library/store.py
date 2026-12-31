@@ -69,6 +69,7 @@ def _write_csv(path: Path, header: list[str], columns: list[list[float]]) -> Non
 class Library:
     def __init__(self, root: Path | str) -> None:
         self.root = Path(root)
+        self._index_cache: tuple[tuple, list[PartInfo]] | None = None
 
     def part_dir(self, ref: str) -> Path:
         pure = PurePosixPath(ref)
@@ -378,8 +379,12 @@ class Library:
     def index(self) -> list[PartInfo]:
         if not self.root.is_dir():
             return []
+        paths = sorted(self.root.rglob(PART_FILE))
+        stamp = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
+        if self._index_cache is not None and self._index_cache[0] == stamp:
+            return list(self._index_cache[1])
         infos = []
-        for path in sorted(self.root.rglob(PART_FILE)):
+        for path in paths:
             ref = path.parent.relative_to(self.root).as_posix()
             try:
                 raw = load_yaml(path)
@@ -400,7 +405,8 @@ class Library:
                 )
             except Exception as exc:
                 infos.append(PartInfo(ref, None, None, error=f"cannot read {PART_FILE}: {exc}"))
-        return infos
+        self._index_cache = (stamp, infos)
+        return list(infos)
 
 
 def slugify(text: str) -> str:
