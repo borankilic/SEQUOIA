@@ -340,7 +340,7 @@ class CircuitEditor(QWidget):
             "indist": self.indist.value(),
             "shots": self.shots.value(),
             "seed": self.seed.value(),
-            "backend": self.backend.currentText(),
+            "backend": self.backend.currentData(),
             "max_photons": self.max_photons.value(),
         }
         for r in range(self.input_table.rowCount()):
@@ -414,7 +414,7 @@ class CircuitEditor(QWidget):
             detectors,
             base.shots if same("shots") else self.shots.value(),
             base.seed if same("seed") else self.seed.value(),
-            base.backend if same("backend") else self.backend.currentText(),
+            base.backend if same("backend") else self.backend.currentData(),
             copy.deepcopy(base.conditions),
             base.name,
             base.description,
@@ -554,7 +554,7 @@ class CircuitEditor(QWidget):
         self.indist.setValue(exp.indistinguishability)
         self.shots.setValue(exp.shots)
         self.seed.setValue(int(exp.seed) if exp.seed is not None else 0)
-        idx = self.backend.findText(exp.backend)
+        idx = self.backend.findData(exp.backend)
         self.backend.setCurrentIndex(max(idx, 0))
         self.max_photons.setValue(exp.limits.max_photons)
         self._base = copy.deepcopy(exp)

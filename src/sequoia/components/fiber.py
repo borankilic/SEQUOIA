@@ -102,6 +102,7 @@ class OpticalFiber(Component):
             if (
                 p.cutoff_wavelength is not None
                 and wavelength < p.cutoff_wavelength.si
+                and ctx.beam_power(beam) != 0
                 and ctx.significant(beam)
             ):
                 ctx.warn(

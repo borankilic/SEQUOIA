@@ -589,17 +589,17 @@ def prepare_gaussian(
         )
     fock = {d: engine.det_data[d].get("fock_hz", 0.0) for d in dets}
     if any(v > 0 for v in fock.values()):
-        names = ", ".join(f"'{n}'" for n in engine.fock_sources())
+        fock_names = ", ".join(f"'{n}'" for n in engine.fock_sources())
         if not fock_as_poisson:
             raise UnsupportedSourceError(
-                f"Fock-state source {names} reaches the detectors; this engine would replace "
+                f"Fock-state source {fock_names} reaches the detectors; this engine would replace "
                 "its number statistics by Poisson light. Use the Photon counts tab, or pass "
                 "fock_as_poisson=True to accept the approximation explicitly"
             )
         engine.issue(
             "warning",
             "fock_as_poisson",
-            names,
+            fock_names,
             "approximation: the Fock-state light is simulated as Poisson background at its "
             "mean flux (no antibunching, no two-photon interference)",
         )
