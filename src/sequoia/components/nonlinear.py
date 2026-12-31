@@ -256,6 +256,15 @@ class SPDCCrystalParams(Params):
         ),
     )
     integration_degree: int = 100
+    coherent_pumping: bool = Field(
+        default=True,
+        description=(
+            "crystals pumped by the same laser with identical emission lattices emit "
+            "coherently: their pair amplitudes add with the pump amplitude and phase at each "
+            "crystal (two-crystal or Sagnac sources). False treats this crystal as an "
+            "independent source"
+        ),
+    )
     spdcalc_counts_correction: bool = Field(
         default=False,
         description=(
@@ -535,11 +544,13 @@ class SPDCCrystal(Component):
             )
         return waist
 
-    def _pump_fraction(self, light) -> float:
+    def pump_axis(self) -> int:
         p = self.params
         axis = 0 if p.extraordinary_axis == "H" else 1
-        letter = p.pm_type.split("_")[1]
-        idx = axis if letter == "e" else 1 - axis
+        return axis if p.pm_type.split("_")[1] == "e" else 1 - axis
+
+    def _pump_fraction(self, light) -> float:
+        idx = self.pump_axis()
         w = light.coherency.sum(axis=0)
         total = float(np.real(w[0, 0] + w[1, 1]))
         return float(np.real(w[idx, idx])) / total if total > 0.0 else 0.0

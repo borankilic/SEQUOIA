@@ -30,6 +30,7 @@ EXPECTED = {
     "bell_test",
     "fock_hom",
     "sagnac_bell",
+    "sagnac_two_crystal",
 }
 
 

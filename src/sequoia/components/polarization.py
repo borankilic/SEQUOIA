@@ -146,6 +146,7 @@ class PBS(Component):
     def ports(self):
         return (
             PortSpec("in", FREE, IN),
+            PortSpec("in_b", FREE, IN),
             PortSpec("out_t", FREE, OUT),
             PortSpec("out_r", FREE, OUT),
         )
@@ -158,9 +159,10 @@ class PBS(Component):
         reflect = rotated(
             1j * diag_jones(REFLECT[0] * sqrt_power(r_h), REFLECT[1] * sqrt_power(r_v)), theta
         )
+        straight, crossed = ("out_t", "out_r") if port == "in" else ("out_r", "out_t")
         return [
-            ("out_t", beam.through(ctx.subject, transmit)),
-            ("out_r", beam.through(ctx.subject, reflect)),
+            (straight, beam.through(ctx.subject, transmit)),
+            (crossed, beam.through(ctx.subject, reflect)),
         ]
 
 

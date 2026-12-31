@@ -245,6 +245,7 @@ class _GaussianEngine:
                 groups.setdefault((len(s_nodes), len(i_nodes)), []).append(c)
             else:
                 big.append(c)
+        d = amp.shape[0]
         rows_j, cols_m = np.nonzero(np.abs(amp).sum(axis=(0, 1)) > 0)
         k_of = np.full((len(n_s), amp.shape[-1]), -1)
         k_of[rows_j, cols_m] = src.idx[rows_j, cols_m]
@@ -255,13 +256,13 @@ class _GaussianEngine:
         for (a, b), ids in groups.items():
             s_idx = np.stack([comps[c][0] for c in ids])
             i_idx = np.stack([comps[c][1] for c in ids])
-            jmat = np.zeros((len(ids), 2 * a, 2 * b), dtype=complex)
+            jmat = np.zeros((len(ids), d * a, d * b), dtype=complex)
             for bi, (srow, irow) in enumerate(zip(s_idx, i_idx, strict=True)):
                 for ja, j in enumerate(srow):
                     for kb, k in enumerate(irow):
                         block = lookup.get((int(j), int(k)))
                         if block is not None:
-                            jmat[bi, 2 * ja : 2 * ja + 2, 2 * kb : 2 * kb + 2] = block
+                            jmat[bi, d * ja : d * ja + d, d * kb : d * kb + d] = block
             u, s, vh = np.linalg.svd(jmat, full_matrices=False)
             out.append(self.finish(u, s, vh.transpose(0, 2, 1), s_idx, i_idx, n_s, n_i))
         for c in big:
@@ -273,13 +274,13 @@ class _GaussianEngine:
                     f"{len(i_nodes)} frequency points (limit {MAX_DENSE_SIDE}); use a coarser "
                     "frequency lattice in the pair source"
                 )
-            jmat = np.zeros((2 * len(s_nodes), 2 * len(i_nodes)), dtype=complex)
+            jmat = np.zeros((d * len(s_nodes), d * len(i_nodes)), dtype=complex)
             s_pos = {int(j): n for n, j in enumerate(s_nodes)}
             i_pos = {int(k): n for n, k in enumerate(i_nodes)}
             for (j, k), block in lookup.items():
                 if j in s_pos and k in i_pos:
                     jj, kk = s_pos[j], i_pos[k]
-                    jmat[2 * jj : 2 * jj + 2, 2 * kk : 2 * kk + 2] = block
+                    jmat[d * jj : d * jj + d, d * kk : d * kk + d] = block
             u, s, vh = np.linalg.svd(jmat, full_matrices=False)
             keep = int(np.sum(s > SCHMIDT_CUTOFF * s[0])) if s[0] > 0 else 0
             keep = max(1, min(keep, MAX_MODES))
@@ -323,8 +324,9 @@ def _detector_forms(batches: list[_Batch], h_s: np.ndarray, h_i: np.ndarray) -> 
     for batch in batches:
         a = batch.s_nodes.shape[1]
         b = batch.i_nodes.shape[1]
-        u = batch.u.reshape(batch.u.shape[0], a, 2, -1)
-        v = batch.v.reshape(batch.v.shape[0], b, 2, -1)
+        pol = h_s.shape[-1]
+        u = batch.u.reshape(batch.u.shape[0], a, pol, -1)
+        v = batch.v.reshape(batch.v.shape[0], b, pol, -1)
         forms = []
         for d in range(h_s.shape[0]):
             ys = np.einsum("bjpq,bjqr->bjpr", h_s[d][batch.s_nodes], u)
@@ -626,7 +628,7 @@ def _pump_lasers(engine: _Engine) -> dict[str, list[str]]:
     for src in engine.sources:
         lasers: set[str] = set()
         for state in engine.classical.links.values():
-            if state.dst.split(".")[0] == src.inst:
+            if state.dst.split(".")[0] in {name for name, _ in src.emitters}:
                 lasers |= {b.source for b in state.end_beams if b.source not in fock}
         out[src.inst] = sorted(lasers)
     return out

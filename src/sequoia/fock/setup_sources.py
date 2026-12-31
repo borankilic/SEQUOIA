@@ -185,6 +185,14 @@ def _discover(
         issues = list(engine.issues)
         for src in engine.sources:
             check_cancel(should_cancel)
+            if len(src.emitters) > 1:
+                raise FockError(
+                    f"crystals {', '.join(repr(n) for n, _ in src.emitters)} are pumped "
+                    "coherently by one laser and form one entangled pair source; the Fock "
+                    "backend builds the input from one emitting port per pair source and does "
+                    "not support this. Use the rate, Monte Carlo or Gaussian engine, or set "
+                    "coherent_pumping: false on the crystals to treat them as independent sources"
+                )
             ps = src.emission.source
             window = 1.0 / ps.repetition_rate if src.pulsed else 1.0 / ps.dnu
             schmidt, rho, eta, notes = _pair_data(src, window)

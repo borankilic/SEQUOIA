@@ -1,0 +1,95 @@
+name: Two-crystal (unfolded Sagnac) polarization-entangled source
+description: >
+  Unfolded equivalent of a type-II Sagnac source, built from two identical 30 mm PPKTP crystals
+  (405 nm -> 810 + 810 nm, poling period computed for degeneracy at 25 degC) pumped coherently
+  by one 405 nm laser (10 mW). A lens (f = 150 mm) focuses the pump to a 50 um waist at the
+  crystal centres, a HWP at 22.5 deg makes it diagonal and a PBS splits it into H (crystal 1) and
+  V, rotated to H by a 405 nm HWP at 45 deg (crystal 2). Crystal 2's photons pass a 810 nm HWP at
+  45 deg (H <-> V), and both crystals are recombined on the central PBS (inputs in and in_b): arm A
+  gets H signals from crystal 1 or V signals from crystal 2, arm B the partner photons, so the
+  pairs leave in (|H_A V_B> + e^(i phi)|V_A H_B>)/sqrt2, psi+ for these equal path lengths. The rate
+  engine adds the two crystals' pair amplitudes coherently with the pump amplitude and phase at
+  each crystal. In a real Sagnac loop both directions share the same optics, so phi is
+  intrinsically stable; here it is set by the path lengths (a lambda_pump/2 change of one pump
+  path, or a PhaseShifter at 180 deg, gives psi-). Each arm: f = 200 mm collection lens 200 mm
+  from the crystal centre (collimates the 50 um collection waist to about 1 mm for the f = 11 mm
+  couplers), long-pass pump block, 3 nm band-pass, HWP + QWP + PBS analyser, both outputs
+  fiber-coupled to SNSPDs. A HWP at h analyses linear polarization at 2h; for psi+ the CHSH
+  settings are HWP (0, 22.5) on A and (-11.25, -33.75) on B.
+instances:
+  - {id: pump, part: sources/laser_405_cw, position: [0, 0], settings: {power: 10 mW}}
+  - {id: pump_lens, part: freespace/lens_pcx_f150mm, position: [4, 0]}
+  - {id: hwp_pump, part: polarization/hwp_405_zero_order, position: [8, 0], settings: {angle: 22.5 deg}}
+  - {id: pbs_pump, part: polarization/pbs_ideal, position: [12, 0]}
+  - id: crystal_1
+    part: nonlinear/ppktp_type2_10mm
+    position: [20, 0]
+    overrides: {length: 30 mm}
+  - {id: hwp_pump_2, part: polarization/hwp_405_zero_order, position: [12, 5], rotation: 90, settings: {angle: 45 deg}}
+  - id: crystal_2
+    part: nonlinear/ppktp_type2_10mm
+    position: [12, 11]
+    rotation: 90
+    overrides: {length: 30 mm}
+  - {id: hwp_swap, part: polarization/hwp_810, position: [12, 17], rotation: 90, settings: {angle: 45 deg}}
+  - {id: pbs_center, part: polarization/pbs_ideal, position: [28, 17]}
+  - {id: lens_a, part: freespace/lens_f200mm, position: [33, 17]}
+  - {id: lp_a, part: filters/lp_650_pumpblock, position: [37, 17]}
+  - {id: bp_a, part: filters/bp_810_3nm, position: [41, 17]}
+  - {id: hwp_a, part: polarization/hwp_810, position: [45, 17], settings: {angle: 0 deg}}
+  - {id: qwp_a, part: polarization/qwp_810, position: [49, 17], settings: {angle: 0 deg}}
+  - {id: pbs_a, part: polarization/pbs_ideal, position: [53, 17]}
+  - {id: lens_b, part: freespace/lens_f200mm, position: [28, 22], rotation: 90}
+  - {id: lp_b, part: filters/lp_650_pumpblock, position: [28, 26], rotation: 90}
+  - {id: bp_b, part: filters/bp_810_3nm, position: [28, 30], rotation: 90}
+  - {id: hwp_b, part: polarization/hwp_810, position: [28, 34], rotation: 90, settings: {angle: 11.25 deg}}
+  - {id: qwp_b, part: polarization/qwp_810, position: [28, 38], rotation: 90, settings: {angle: 0 deg}}
+  - {id: pbs_b, part: polarization/pbs_ideal, position: [28, 42], rotation: 90}
+  - {id: cpl_at, part: fiber/coupler_f11mm_810, position: [58, 17]}
+  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [53, 12], rotation: -90}
+  - {id: cpl_bt, part: fiber/coupler_f11mm_810, position: [28, 47], rotation: 90}
+  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [33, 42]}
+  - {id: det_at, part: detectors/snspd_generic, position: [64, 17]}
+  - {id: det_ar, part: detectors/snspd_generic, position: [58, 12]}
+  - {id: det_bt, part: detectors/snspd_generic, position: [28, 52]}
+  - {id: det_br, part: detectors/snspd_generic, position: [38, 42]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [70, 30]}
+links:
+  - {id: p0, kind: free_space, from: pump.out, to: pump_lens.in, length: 100 mm}
+  - {id: p1, kind: free_space, from: pump_lens.out, to: hwp_pump.in, length: 30 mm}
+  - {id: p2, kind: free_space, from: hwp_pump.out, to: pbs_pump.in, length: 30 mm}
+  - {id: p_1, kind: free_space, from: pbs_pump.out_t, to: crystal_1.in, length: 82 mm}
+  - {id: p_2a, kind: free_space, from: pbs_pump.out_r, to: hwp_pump_2.in, length: 40 mm}
+  - {id: p_2b, kind: free_space, from: hwp_pump_2.out, to: crystal_2.in, length: 42 mm}
+  - {id: x_1, kind: free_space, from: crystal_1.out, to: pbs_center.in, length: 120 mm}
+  - {id: x_2a, kind: free_space, from: crystal_2.out, to: hwp_swap.in, length: 60 mm}
+  - {id: x_2b, kind: free_space, from: hwp_swap.out, to: pbs_center.in_b, length: 60 mm}
+  - {id: s_a0, kind: free_space, from: pbs_center.out_t, to: lens_a.in, length: 72 mm}
+  - {id: s_a1, kind: free_space, from: lens_a.out, to: lp_a.in, length: 30 mm}
+  - {id: s_a2, kind: free_space, from: lp_a.out, to: bp_a.in, length: 30 mm}
+  - {id: s_a3, kind: free_space, from: bp_a.out, to: hwp_a.in, length: 50 mm}
+  - {id: s_a4, kind: free_space, from: hwp_a.out, to: qwp_a.in, length: 30 mm}
+  - {id: s_a5, kind: free_space, from: qwp_a.out, to: pbs_a.in, length: 30 mm}
+  - {id: s_at, kind: free_space, from: pbs_a.out_t, to: cpl_at.in, length: 80 mm}
+  - {id: s_ar, kind: free_space, from: pbs_a.out_r, to: cpl_ar.in, length: 80 mm}
+  - {id: s_b0, kind: free_space, from: pbs_center.out_r, to: lens_b.in, length: 72 mm}
+  - {id: s_b1, kind: free_space, from: lens_b.out, to: lp_b.in, length: 30 mm}
+  - {id: s_b2, kind: free_space, from: lp_b.out, to: bp_b.in, length: 30 mm}
+  - {id: s_b3, kind: free_space, from: bp_b.out, to: hwp_b.in, length: 50 mm}
+  - {id: s_b4, kind: free_space, from: hwp_b.out, to: qwp_b.in, length: 30 mm}
+  - {id: s_b5, kind: free_space, from: qwp_b.out, to: pbs_b.in, length: 30 mm}
+  - {id: s_bt, kind: free_space, from: pbs_b.out_t, to: cpl_bt.in, length: 80 mm}
+  - {id: s_br, kind: free_space, from: pbs_b.out_r, to: cpl_br.in, length: 80 mm}
+  - {id: f_at, kind: fiber, from: cpl_at.out, to: det_at.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_ar, kind: fiber, from: cpl_ar.out, to: det_ar.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_bt, kind: fiber, from: cpl_bt.out, to: det_bt.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_br, kind: fiber, from: cpl_br.out, to: det_br.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: c_at, kind: cable, from: det_at.out, to: tagger.ch1, delay: 0 ns}
+  - {id: c_ar, kind: cable, from: det_ar.out, to: tagger.ch2, delay: 0 ns}
+  - {id: c_bt, kind: cable, from: det_bt.out, to: tagger.ch3, delay: 0 ns}
+  - {id: c_br, kind: cable, from: det_br.out, to: tagger.ch4, delay: 0 ns}
+analyses:
+  - {name: tt, type: coincidences, channels: [tagger.ch1, tagger.ch3], window: 500 ps, center: auto}
+  - {name: tr, type: coincidences, channels: [tagger.ch1, tagger.ch4], window: 500 ps, center: auto}
+  - {name: rt, type: coincidences, channels: [tagger.ch2, tagger.ch3], window: 500 ps, center: auto}
+  - {name: rr, type: coincidences, channels: [tagger.ch2, tagger.ch4], window: 500 ps, center: auto}
