@@ -30,7 +30,7 @@ links:
   - {id: s_lp, kind: free_space, from: collect_lens.out, to: lp.in, length: 50 mm}
   - {id: s_bp, kind: free_space, from: lp.out, to: bp.in, length: 25 mm}
   - {id: s_pbs, kind: free_space, from: bp.out, to: pbs.in, length: 25 mm}
-  - {id: delay_arm, kind: free_space, from: pbs.out_t, to: cpl_signal.in, length: 100.66 mm}
+  - {id: delay_arm, kind: free_space, from: pbs.out_t, to: cpl_signal.in, length: 100.54 mm}
   - {id: s_idler_a, kind: free_space, from: pbs.out_r, to: hwp_idler.in, length: 50 mm}
   - {id: s_idler_b, kind: free_space, from: hwp_idler.out, to: cpl_idler.in, length: 50 mm}
   - {id: f_signal, kind: fiber, from: cpl_signal.out, to: fbs.in_a, fiber: fiber/smf_810, length: 1 m}

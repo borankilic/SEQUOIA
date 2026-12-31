@@ -230,6 +230,24 @@ def _series_survival(rate: float, tau_detector: float, tau_tagger: float) -> flo
     return survival_detector / (1.0 + renewals)
 
 
+def _joint_survival(
+    rate_a: float, rate_b: float, joint: float, tau_a: float, tau_b: float
+) -> float:
+    # P(both non-paralyzable detectors live) when `joint` of the Poisson arrivals hit both at once:
+    # exact for equal dead times (renewal at the both-live moments); unequal ones use the shorter
+    # dead time in the pair term, exact to first order in joint * tau.
+    s_ab = 1.0 / ((1.0 + rate_a * tau_a) * (1.0 + rate_b * tau_b))
+    tau = min(tau_a, tau_b)
+    if joint <= 0.0 or tau <= 0.0:
+        return s_ab
+    x = min(max((rate_a - rate_b) * tau, -700.0), 700.0)
+    if abs(x) < 1e-9:
+        f = tau / (1.0 + rate_a * tau)
+    else:
+        f = tau / (rate_a * tau + x / math.expm1(x))
+    return min(s_ab / (1.0 - joint * f), 1.0 / (1.0 + max(rate_a * tau_a, rate_b * tau_b)))
+
+
 def _duration(value: Any, what: str) -> float:
     if isinstance(value, int | float) and not isinstance(value, bool):
         return float(value)
@@ -1345,6 +1363,18 @@ class _Engine:
     def survival(self, chan: _Channel) -> float:
         return self.det_data[chan.detector]["survival"]
 
+    def pair_survival(self, a: _Channel, b: _Channel, joint: float) -> float:
+        if a.detector == b.detector:
+            return self.survival(a)
+        da, db = self.det_data[a.detector], self.det_data[b.detector]
+        return _joint_survival(
+            da["incident_hz"],
+            db["incident_hz"],
+            joint,
+            da["dead_time_effective_s"],
+            db["dead_time_effective_s"],
+        )
+
     def delay_offset(self, a: _Channel, b: _Channel) -> float:
         return a.delay - b.delay
 
@@ -1416,6 +1446,7 @@ class _Engine:
         peak = self.unwrapped_peak(terms)
         center_opt = peak if isinstance(center, str) else center - offset
         s_a, s_b = self.survival(a), self.survival(b)
+        s_ab = self.pair_survival(a, b, data["rate_all"])
         fractions = {}
         in_window = 0.0
         for t in terms:
@@ -1447,9 +1478,9 @@ class _Engine:
                 continue
             count = self.same_pulse_count(src, a, b, window, center_opt, period)
             acc += pa * pb * (period * count - window)
-        true = in_window * s_a * s_b
+        true = in_window * s_ab
         return {
-            "rate_all": rate_all * s_a * s_b,
+            "rate_all": rate_all * s_ab,
             "true": true,
             "accidental": acc,
             "fraction": fraction,
@@ -1713,7 +1744,7 @@ class _Engine:
         edges = center_meas + (np.arange(bins + 1) - bins / 2.0) * bin_w
         s_a, s_b = self.survival(a), self.survival(b)
         shift = offset
-        true = self.bin_masses(pair_terms, s_a * s_b, edges, shift)
+        true = self.bin_masses(pair_terms, self.pair_survival(a, b, data["rate_all"]), edges, shift)
         excess = self.bin_masses(thermal, s_a * s_b, edges, shift)
         da, db = self.det_data[a.detector], self.det_data[b.detector]
         floor = da["singles_hz"] * db["singles_hz"] * bin_w * np.ones(bins)
@@ -2139,15 +2170,14 @@ class _Engine:
                 )
         if not both or incoherent <= 0.0:
             return None, incoherent
-        survival = self.survival(a) * self.survival(b)
-        return 1.0 - coherent / incoherent, incoherent * survival
+        return 1.0 - coherent / incoherent, incoherent * self.pair_survival(a, b, incoherent)
 
     def pair_rate(self, a: _Channel, b: _Channel) -> float:
         total = 0.0
         for src in self.sources:
             blocks = self.amplitude_blocks(src, a.detector, b.detector)
             total += src.rate * sum(float(np.sum(np.abs(blk) ** 2)) for blk in blocks)
-        return total * self.survival(a) * self.survival(b)
+        return total * self.pair_survival(a, b, total)
 
     def pair_rho(self, src: _Source, a: str, b: str) -> np.ndarray:
         ha, hb = src.link_h[a], src.link_h[b]

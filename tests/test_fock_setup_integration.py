@@ -283,7 +283,7 @@ def test_hom_at_the_dip_matches_gaussian_engine():
     setup = load_setup(ROOT / "setups" / "hom.yaml")
     for link in setup.links:
         if link.id == "delay_arm":
-            link.length = type(link.length)(value=100.66, unit="mm")
+            link.length = type(link.length)(value=100.54, unit="mm")
     se = build_experiment_from_setup(setup, LIBRARY)
     res = run_setup_experiment(se)
     g = simulate_gaussian(setup, LIBRARY)

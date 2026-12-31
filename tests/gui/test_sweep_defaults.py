@@ -34,8 +34,8 @@ def test_hom_template_selects_the_delay_scan(window, qtbot):
     row = tab.rows[0]
     assert row.target.currentText() == "link:delay_arm.length"
     assert row.unit.text() == "mm" and row.points.value() == 41 and not row.log.isChecked()
-    assert row.start.value() < 100.66 < row.stop.value()
-    assert (row.start.value() + row.stop.value()) / 2 == pytest.approx(100.66, abs=1e-6)
+    assert row.start.value() < 100.54 < row.stop.value()
+    assert (row.start.value() + row.stop.value()) / 2 == pytest.approx(100.54, abs=1e-6)
     assert tab.metric.currentText() == "analysis:hom.true_hz"
     assert "HOM dip" in tab.status.text()
     assert "physical: >= 0 mm" in row.bounds.text()

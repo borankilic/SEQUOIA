@@ -734,7 +734,8 @@ class SPDCCrystal(Component):
             half_sum = int(math.ceil(1.5 * pump_fwhm / dnu))
             n_sum = n_p0 + np.arange(-half_sum, half_sum + 1)
             config = _config(**base)
-            js = spdcalc.SPDC.from_yaml(config).joint_spectrum(integrator)
+            spdc = spdcalc.SPDC.from_yaml(config)
+            js = spdc.joint_spectrum(integrator)
             w_s = _TWO_PI * dnu * n_signal[:, None]
             w_i = _TWO_PI * dnu * n_sum[None, :] - w_s
             jsa = _jsa(js, w_s, w_i)
@@ -747,13 +748,18 @@ class SPDCCrystal(Component):
             cw = dict(base, pump_nm=lattice_nm, bandwidth_nm=ref_nm)
             cw["signal_nm"] = common["signal_nm"]
             config = _config(**cw)
-            js = spdcalc.SPDC.from_yaml(config).joint_spectrum(integrator)
+            spdc = spdcalc.SPDC.from_yaml(config)
+            js = spdc.joint_spectrum(integrator)
             w_s = _TWO_PI * dnu * n_signal[:, None]
             w_i = _TWO_PI * dnu * n_sum[None, :] - w_s
             jsa = _jsa(js, w_s, w_i)
             fwhm_w = _TWO_PI * c * ref_nm * 1e-9 / (lattice_nm * 1e-9) ** 2
             weight = (_TWO_PI * dnu) * (fwhm_w / _FWHM) * math.sqrt(_TWO_PI)
             pulsed_used = False
+        # spdcalc refers each photon to its waist plane, exp(i w z_w / c): refer to the exit face
+        z_s = spdc.signal_waist_position_um * 1e-6
+        z_i = spdc.idler_waist_position_um * 1e-6
+        jsa = jsa * np.exp(-1j * (w_s * z_s + w_i * z_i) / c)
 
         intensity = np.abs(jsa) ** 2
         total = float(intensity.sum())

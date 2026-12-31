@@ -92,8 +92,10 @@ OD 6 band-pass.
 
 ### 3.2 HOM (`test_hom_*`)
 
-The dip is centred at 2.25 ps extra signal-arm path (crystal walk-off; the same offset in
-spdcalc). Normalised coincidence rate versus delay:
+The dip is centred at 1.79 ps extra signal-arm path, L*D/2 for the 10 mm crystal (originally
+2.25 ps: spdcalc's JSA phase refers each photon to its own collection-waist plane, which added
+0.45 ps; corrected 2026-12-31, see docs/LITERATURE_TESTS.md bug 1; the spdcalc references below
+are shifted by the same 0.45 ps). Normalised coincidence rate versus delay:
 
 | Comparison | Max abs difference | Dip floor (engine / reference) | FWHM (engine / reference) |
 |---|---|---|---|

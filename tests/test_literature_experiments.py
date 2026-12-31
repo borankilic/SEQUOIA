@@ -7,12 +7,13 @@ import spdcalc
 
 from sequoia.analysis import metrics as M
 from sequoia.analysis.chsh import run_chsh
+from sequoia.analysis.correlation import analyse_tags
 from sequoia.analysis.sweep import with_values
 from sequoia.engines.cache import RunCache
 from sequoia.engines.gaussian import prepare_gaussian, simulate_gaussian
 from sequoia.engines.montecarlo import simulate_timetags
-from sequoia.analysis.correlation import analyse_tags
 from sequoia.engines.outcome import compute_outcome
+from sequoia.engines.rates import _joint_survival
 from sequoia.fock.from_setup import build_experiment_from_setup, run_setup_experiment
 from sequoia.library.store import Library
 from sequoia.setup.io import load_setup, setup_from_dict, setup_to_dict
@@ -45,7 +46,9 @@ def codes(out):
 
 
 def hom_rate(setup, cache, length_mm, *extra):
-    return run(setup, cache, ("link:delay_arm.length", length_mm, "mm"), *extra).rates.analyses["hom"]
+    return run(setup, cache, ("link:delay_arm.length", length_mm, "mm"), *extra).rates.analyses[
+        "hom"
+    ]
 
 
 def ktp_walkoff(length_m, temperature_c=27.4):
@@ -57,33 +60,37 @@ def ktp_walkoff(length_m, temperature_c=27.4):
     return (ng[2] - ng[1]) * length_m / C
 
 
-def test_hom_dip_triangle_and_distinguishability(cache):
+DIP_MM = 100.54
+
+
+def test_hom_dip_triangle_centre_and_distinguishability(cache):
     s = load("hom_dip")
     top = np.mean([hom_rate(s, cache, x)["true_hz"] for x in (99.0, 102.4)])
-    dip = hom_rate(s, cache, 100.66)
+    dip = hom_rate(s, cache, DIP_MM)
     assert dip["two_photon_visibility"] > 0.99
-    left = [(x, hom_rate(s, cache, x)["true_hz"]) for x in (100.3, 100.4, 100.5)]
-    right = [(x, hom_rate(s, cache, x)["true_hz"]) for x in (100.9, 101.0, 101.1)]
+    left = [(x, hom_rate(s, cache, x)["true_hz"]) for x in (100.2, 100.3, 100.4)]
+    right = [(x, hom_rate(s, cache, x)["true_hz"]) for x in (100.7, 100.8, 100.9)]
     edges = []
     for pts in (left, right):
         k, b = np.polyfit([p[0] for p in pts], [p[1] for p in pts], 1)
         edges.append((top - b) / k)
     base_s = (edges[1] - edges[0]) * 1e-3 / C
     assert base_s == pytest.approx(ktp_walkoff(10e-3), rel=0.03)
-    marked = hom_rate(s, cache, 100.66, ("settings:hwp_idler.angle", 0, "deg"))
+    centre_s = ((edges[0] + edges[1]) / 2 - 100.0) * 1e-3 / C
+    assert centre_s == pytest.approx(ktp_walkoff(10e-3) / 2, abs=0.05e-12)
+    marked = hom_rate(s, cache, DIP_MM, ("settings:hwp_idler.angle", 0, "deg"))
     assert abs(marked["two_photon_visibility"]) < 0.01
     assert marked["true_hz"] == pytest.approx(top, rel=0.01)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="dip centre comes from spdcalc's JSA phase: +2.25 ps of extra signal (e) path instead "
-    "of shortening the e arm by L*D/2 = 1.79 ps (see docs/LITERATURE_TESTS.md, bug 1)",
-)
-def test_hom_dip_centre_is_half_the_walkoff(cache):
+@pytest.mark.parametrize("length_mm", [10, 20])
+def test_y_polarized_signal_leads_the_z_polarized_idler_by_half_the_walkoff(cache, length_mm):
+    # Type2_e_eo of KTP at theta = 90 deg is pump y -> signal y (H) + idler z (V); z is slow
     s = load_setup(ROOT / "templates" / "spdc_car.yaml")
-    peak = run(s, cache).rates.analyses["pairs"]["peak_s"]
-    assert peak == pytest.approx(+ktp_walkoff(10e-3) / 2, rel=0.05)
+    peak = run(s, cache, ("overrides:crystal.length", length_mm, "mm")).rates.analyses["pairs"][
+        "peak_s"
+    ]
+    assert peak == pytest.approx(-ktp_walkoff(length_mm * 1e-3) / 2, abs=0.05e-12)
 
 
 def test_hom_dip_width_follows_gaussian_bandwidth(cache):
@@ -122,15 +129,28 @@ def test_heralded_g2_pulsed_rates_and_gaussian(cache):
 @pytest.mark.parametrize("v", [1.0, 0.97, 0.5])
 def test_chsh_werner(cache, v):
     s = with_values(load("chsh_bell"), [("overrides:source.visibility", v, "")])
-    r = run_chsh(s, LIBRARY, "settings:hwp_a.angle", "settings:hwp_b.angle", [0, 22.5], [11.25, 33.75], cache=cache)
+    r = run_chsh(
+        s,
+        LIBRARY,
+        "settings:hwp_a.angle",
+        "settings:hwp_b.angle",
+        [0, 22.5],
+        [11.25, 33.75],
+        cache=cache,
+    )
     assert abs(r.s) == pytest.approx(2 * math.sqrt(2) * v, abs=2e-3)
     assert r.violates is (v > 0.75)
 
 
 def test_chsh_product_state_obeys_local_bound(cache):
     r = run_chsh(
-        load("chsh_product_state"), LIBRARY, "settings:hwp_a.angle", "settings:hwp_b.angle",
-        [0, 22.5], [11.25, 33.75], cache=cache,
+        load("chsh_product_state"),
+        LIBRARY,
+        "settings:hwp_a.angle",
+        "settings:hwp_b.angle",
+        [0, 22.5],
+        [11.25, 33.75],
+        cache=cache,
     )
     assert abs(r.s) == pytest.approx(math.sqrt(2), abs=2e-3)
     assert not r.violates
@@ -147,7 +167,8 @@ def test_two_qubit_tomography(cache, state, phase, v):
     counts = []
     for st in settings:
         out = run(
-            s, cache,
+            s,
+            cache,
             ("settings:hwp_a.angle", math.degrees(st.hwp_a), "deg"),
             ("settings:qwp_a.angle", math.degrees(st.qwp_a), "deg"),
             ("settings:hwp_b.angle", math.degrees(st.hwp_b), "deg"),
@@ -165,7 +186,9 @@ def test_malus_and_wave_plates(cache):
     s = load("malus_waveplates")
     p_v = 1 / 1001
     for theta in (0.0, 11.25, 22.5, 33.75, 45.0):
-        out = run(s, cache, ("settings:hwp.angle", theta, "deg"), ("settings:qwp.angle", 2 * theta, "deg"))
+        out = run(
+            s, cache, ("settings:hwp.angle", theta, "deg"), ("settings:qwp.angle", 2 * theta, "deg")
+        )
         c2 = math.cos(math.radians(2 * theta)) ** 2
         s2 = 1 - c2
         expected = 5e-3 * 0.9 * ((1 - p_v) * (c2 + s2 / 1000) + p_v * (s2 + c2 / 1000))
@@ -176,13 +199,17 @@ def test_malus_and_wave_plates(cache):
     out = run(s, cache, ("settings:qwp.angle", 45, "deg"))
     stokes = out.classical.probes["pol_state"]
     assert stokes["S3"] == pytest.approx(-(1 - 2 * p_v), abs=1e-9)
-    assert out.classical.readouts["pd"]["incident_power_W"] == pytest.approx(5e-3 * 0.9 * (0.5 + 0.5 / 1000), rel=1e-6)
+    assert out.classical.readouts["pd"]["incident_power_W"] == pytest.approx(
+        5e-3 * 0.9 * (0.5 + 0.5 / 1000), rel=1e-6
+    )
 
 
 def mzi_visibility(s, cache, dl_mm):
     lam = 780e-9
     p = [
-        run(s, cache, ("link:a2.length", 100 + dl_mm + k * lam / 4 * 1e3, "mm")).classical.readouts["pd1"]["incident_power_W"]
+        run(s, cache, ("link:a2.length", 100 + dl_mm + k * lam / 4 * 1e3, "mm")).classical.readouts[
+            "pd1"
+        ]["incident_power_W"]
         for k in range(4)
     ]
     return M.visibility_from_phases(*p)
@@ -203,7 +230,9 @@ def test_mzi_pulsed_gaussian_coherence(cache):
     )
     for dl in (0.01, 0.03):
         tau = dl * 1e-3 / C
-        assert mzi_visibility(s, cache, dl) == pytest.approx(math.exp(-math.log(2) * (tau / T) ** 2), abs=0.03)
+        assert mzi_visibility(s, cache, dl) == pytest.approx(
+            math.exp(-math.log(2) * (tau / T) ** 2), abs=0.03
+        )
     assert mzi_visibility(s, cache, 1.0) < 5e-3
 
 
@@ -218,14 +247,23 @@ def coupling(f, d=0.0, dz=0.0, lam=780e-9, w0=0.5e-3, wf=2.5e-6, z0=0.1):
 
 def test_fiber_mode_matching(cache):
     s = load("fiber_mode_matching")
-    eff = lambda *a: run(s, cache, *a).classical.links["f1"].info["coupling_efficiency"]
+
+    def eff(*a):
+        return run(s, cache, *a).classical.links["f1"].info["coupling_efficiency"]
+
     for f in (2.0, 5.0, 11.0, 15.0):
-        assert eff(("overrides:launch.focal_length", f, "mm")) == pytest.approx(coupling(f * 1e-3), rel=1e-6)
+        assert eff(("overrides:launch.focal_length", f, "mm")) == pytest.approx(
+            coupling(f * 1e-3), rel=1e-6
+        )
     assert coupling(5e-3) > 0.99
     for d in (0.5, 2.0):
-        assert eff(("settings:launch.lateral_offset", d, "um")) == pytest.approx(coupling(5e-3, d=d * 1e-6), rel=1e-6)
+        assert eff(("settings:launch.lateral_offset", d, "um")) == pytest.approx(
+            coupling(5e-3, d=d * 1e-6), rel=1e-6
+        )
     for dz in (20.0, 50.0):
-        assert eff(("settings:launch.defocus", dz, "um")) == pytest.approx(coupling(5e-3, dz=dz * 1e-6), rel=1e-6)
+        assert eff(("settings:launch.defocus", dz, "um")) == pytest.approx(
+            coupling(5e-3, dz=dz * 1e-6), rel=1e-6
+        )
 
 
 def test_spdc_car_scaling_with_pump(cache):
@@ -240,7 +278,7 @@ def test_spdc_car_scaling_with_pump(cache):
         pair_singles = out.rates.channels["tagger.ch1"]["pair_singles_hz"]
         rows.append((p, pair_singles, a["true_hz"], a["accidental_hz"], a["car"]))
         assert "detector_saturation" not in codes(out)
-    for (p0, s0, c0, acc0, car0), (p1, s1, c1, acc1, car1) in zip(rows, rows[1:]):
+    for (p0, s0, c0, acc0, car0), (p1, s1, c1, acc1, car1) in zip(rows, rows[1:], strict=False):
         k = p1 / p0
         assert s1 / s0 == pytest.approx(k, rel=0.04)
         assert c1 / c0 == pytest.approx(k, rel=0.04)
@@ -260,7 +298,7 @@ def test_quantum_eraser(cache):
     s = load("quantum_eraser_hom")
 
     def vis(*a):
-        on = hom_rate(s, cache, 100.66, *a)["true_hz"]
+        on = hom_rate(s, cache, DIP_MM, *a)["true_hz"]
         off = hom_rate(s, cache, 105, *a)["true_hz"]
         return 1 - on / off
 
@@ -275,7 +313,9 @@ def test_quantum_eraser(cache):
 def test_fock_noon_and_single_photon_fringes(cache):
     s = load("fock_noon_mzi")
     for phi in (0, 30, 45, 60, 90):
-        se = build_experiment_from_setup(with_values(s, [("settings:phase.phase", phi, "deg")]), LIBRARY, cache=cache)
+        se = build_experiment_from_setup(
+            with_values(s, [("settings:phase.phase", phi, "deg")]), LIBRARY, cache=cache
+        )
         pn = run_setup_experiment(se).photon_numbers
         assert pn.get((1, 1), 0.0) == pytest.approx(math.cos(math.radians(phi)) ** 2, abs=1e-9)
     d = setup_to_dict(s)
@@ -283,46 +323,82 @@ def test_fock_noon_and_single_photon_fringes(cache):
     d["links"] = [lk for lk in d["links"] if lk["id"] != "s_b"]
     single = setup_from_dict(d)
     for phi in (0, 60, 90, 180):
-        se = build_experiment_from_setup(with_values(single, [("settings:phase.phase", phi, "deg")]), LIBRARY, cache=cache)
+        se = build_experiment_from_setup(
+            with_values(single, [("settings:phase.phase", phi, "deg")]), LIBRARY, cache=cache
+        )
         pn = run_setup_experiment(se).photon_numbers
         assert pn.get((0, 1), 0.0) == pytest.approx(math.cos(math.radians(phi) / 2) ** 2, abs=1e-9)
 
 
 def test_fock_binomial_thinning_through_pbs(cache):
-    se = build_experiment_from_setup(load("fock_loss_pbs"), LIBRARY, cache=cache, detectors_mode="pnr")
+    se = build_experiment_from_setup(
+        load("fock_loss_pbs"), LIBRARY, cache=cache, detectors_mode="pnr"
+    )
     pn = run_setup_experiment(se).photon_numbers
     t = 10**-0.3
     for a in range(3):
         for b in range(3 - a):
             k = a + b
-            expected = math.factorial(2) / (math.factorial(a) * math.factorial(b) * math.factorial(2 - k))
+            expected = math.factorial(2) / (
+                math.factorial(a) * math.factorial(b) * math.factorial(2 - k)
+            )
             expected *= (t / 2) ** k * (1 - t) ** (2 - k)
             assert pn.get((a, b), 0.0) == pytest.approx(expected, abs=1e-9)
 
 
-def test_monte_carlo_matches_rates_without_dead_time(cache):
+@pytest.mark.parametrize("dead_s,dead_i", [(0, 0), (50, 50), (500, 500), (50, 500)])
+def test_monte_carlo_matches_rates_with_dead_time(cache, dead_s, dead_i):
     s = with_values(
         load("spdc_car_vs_pump"),
-        [("overrides:spad_s.dead_time", 0, "ns"), ("overrides:spad_i.dead_time", 0, "ns")],
+        [
+            ("overrides:spad_s.dead_time", dead_s, "ns"),
+            ("overrides:spad_i.dead_time", dead_i, "ns"),
+        ],
     )
     rate = run(s, cache).rates.analyses["pairs"]["total_hz"]
-    tags = simulate_timetags(s, LIBRARY, 0.2, seed=7, cache=cache)
+    tags = simulate_timetags(s, LIBRARY, 0.3, seed=7, cache=cache)
     specs = [a if isinstance(a, dict) else a.model_dump() for a in s.analyses]
     mc = analyse_tags(tags.channels, tags.duration, specs, tags.clock, tags.clock_ids)["pairs"]
     sigma = math.sqrt(mc["total_hz"] / tags.duration)
     assert abs(mc["total_hz"] - rate) < 4 * sigma
 
 
-@pytest.mark.xfail(strict=True, reason="docs/LITERATURE_TESTS.md bug 2: ValueError in no_click")
+def test_pair_dead_time_survival_limits():
+    def s(r, t):
+        return 1 / (1 + r * t)
+
+    for ra, rb in ((5e5, 5e5), (5e5, 8e5), (8e5, 5e5), (1e3, 1e8)):
+        for t in (50e-9, 1e-6):
+            assert _joint_survival(ra, rb, 0.0, t, t) == pytest.approx(
+                s(ra, t) * s(rb, t), rel=1e-12
+            )
+            assert _joint_survival(ra, rb, 1e-3 * min(ra, rb), t, t) > s(ra, t) * s(rb, t)
+    assert _joint_survival(5e5, 5e5, 5e5, 1e-6, 1e-6) == pytest.approx(s(5e5, 1e-6), rel=1e-12)
+    small = _joint_survival(5e5, 7e5, 2e5, 1e-9, 1e-9)
+    assert small / (s(5e5, 1e-9) * s(7e5, 1e-9)) == pytest.approx(1 + 2e5 * 1e-9, rel=1e-6)
+
+
 def test_gaussian_fock_as_poisson_runs():
     r = simulate_gaussian(load("fock_loss_pbs"), LIBRARY, fock_as_poisson=True)
     assert r.probability("tagger.ch1") > 0
 
 
-@pytest.mark.xfail(strict=True, reason="docs/LITERATURE_TESTS.md bug 4: accidentals S_a S_b W are not bounded")
-def test_accidentals_never_exceed_singles(cache):
+def test_long_window_accidentals_count_every_pair_as_the_tag_analysis_does(cache):
     d = setup_to_dict(load("spdc_car_vs_pump"))
     d["analyses"][0]["window"] = "1 us"
-    a = run(setup_from_dict(d), cache).rates.analyses["pairs"]
-    poisson = a["singles_a_hz"] * (1 - math.exp(-a["singles_b_hz"] * 1e-6))
-    assert a["accidental_hz"] <= 1.01 * poisson
+    for inst in d["instances"]:
+        if inst["id"] == "pbs":
+            inst["part"] = "polarization/pbs_ideal"
+        if inst["id"].startswith("spad"):
+            inst.setdefault("overrides", {})["dead_time"] = "0 ns"
+    s = setup_from_dict(d)
+    a = run(s, cache).rates.analyses["pairs"]
+    assert a["accidental_hz"] == pytest.approx(
+        a["singles_a_hz"] * a["singles_b_hz"] * 1e-6, rel=1e-9
+    )
+    tags = simulate_timetags(s, LIBRARY, 0.2, seed=4, cache=cache)
+    specs = [x if isinstance(x, dict) else x.model_dump() for x in s.analyses]
+    mc = analyse_tags(tags.channels, tags.duration, specs, tags.clock, tags.clock_ids)["pairs"]
+    assert mc["total_hz"] == pytest.approx(a["total_hz"], rel=0.01)
+    poisson = a["singles_a_hz"] * (1 - math.exp(-a["singles_b_hz"] * 1e-6)) + a["true_hz"]
+    assert mc["total_hz"] > 1.1 * poisson

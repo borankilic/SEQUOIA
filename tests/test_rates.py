@@ -379,8 +379,10 @@ def test_dead_time_follows_non_paralyzable_formula(lib):
     assert ch["singles_hz"] == pytest.approx(s / (1 + s * tau))
     assert ch["pair_singles_hz"] + ch["background_hz"] == pytest.approx(ch["singles_hz"])
     survival = 1 / (1 + s * tau)
+    joint = rate * eta * eta
+    both_live = survival**2 / (1 - joint * tau / (1 + s * tau))
     a = r.analyses["c"]
-    assert a["coincidence_rate_hz"] == pytest.approx(rate * eta * eta * survival**2, rel=1e-9)
+    assert a["coincidence_rate_hz"] == pytest.approx(joint * both_live, rel=1e-9)
 
 
 def test_tagger_dead_time_dominates_when_longer(lib):
