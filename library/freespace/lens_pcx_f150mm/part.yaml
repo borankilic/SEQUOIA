@@ -1,6 +1,6 @@
 type: Lens
 manufacturer: generic
-model: plano-convex lens f = 150 mm, N-BK7, 25.4 mm, AR 400-700 nm
+model: Plano-convex lens, f = 150 mm, N-BK7, 25.4 mm, AR 400–700 nm
 description: 'Single N-BK7 element: the focal length changes with wavelength (chromatic shift).'
 params:
   wavefront_error: 0.07

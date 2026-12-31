@@ -218,7 +218,7 @@ def test_analyses_editor_roundtrip(multichannel, panel):
             "center": "auto",
         }
     ]
-    assert editor.list.count() == 1 and "herald_a" in editor.list.item(0).text()
+    assert editor.list.item(0).text() == "Herald A: coincidences, tag ch 1 × ch 2"
 
     editor.add_button.click()
     form = editor.form

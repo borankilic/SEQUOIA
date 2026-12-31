@@ -1,6 +1,6 @@
 type: Mirror
 manufacturer: generic
-model: broadband dielectric mirror 400-750 nm, 25.4 mm
+model: Broadband dielectric mirror, 400–750 nm, 25.4 mm
 params:
   wavefront_error: 0.03
   damage_threshold_cw: 5000.0

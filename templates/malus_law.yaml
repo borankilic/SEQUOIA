@@ -1,4 +1,4 @@
-name: Malus' law polarization analysis
+name: Malus's law polarization analysis
 description: >
   780 nm laser, a half-wave plate and a linear polarizer in front of a photodiode. Sweep the
   half-wave plate angle (a rotation of theta turns the polarization by 2 theta) to trace the

@@ -1,6 +1,6 @@
 type: FiberCollimator
 manufacturer: generic
-model: FC fiber collimator (fiber -> free space) f = 11.0 mm
+model: FC fiber collimator, f = 11 mm (fiber to free space)
 params:
   wavefront_error: 0.05
   focal_length:

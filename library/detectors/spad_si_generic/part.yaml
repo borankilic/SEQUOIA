@@ -1,6 +1,6 @@
 type: SPAD
 manufacturer: generic
-model: silicon SPAD, fiber coupled
+model: Silicon SPAD, fiber-coupled
 description: Generic placeholder values and PDE curve (not a vendor spec).
 params:
   efficiency: {curve: pde.csv, x: wavelength (nm), y: efficiency (1), provenance: {source: ideal-default, note: generic silicon PDE curve}}

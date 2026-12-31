@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -19,6 +20,7 @@ from sequoia.components.base import PortDirection, PortKind
 from sequoia.data import Duration
 from sequoia.gui.document import ANALYSIS_TYPES, SetupDocument, check_analysis
 from sequoia.gui.inspector.fields import ScalarEditor, analyze
+from sequoia.gui.names import ANALYSIS_TITLES, analysis_label, channel_label
 
 _DESCRIBE = {
     "coincidences": "coincidences between two channels in a window",
@@ -43,15 +45,6 @@ def tagger_channels(document: SetupDocument) -> list[str]:
     return out
 
 
-def _summary(spec: dict[str, Any]) -> str:
-    kind = spec.get("type", "?")
-    if kind == "heralded_g2":
-        chans = [spec.get("herald"), spec.get("a"), spec.get("b")]
-    else:
-        chans = list(spec.get("channels") or [])
-    return f"{spec.get('name', '?')}  [{kind}]  " + " x ".join(str(c) for c in chans if c)
-
-
 class AnalysisForm(QWidget):
     cancelled = Signal()
 
@@ -70,11 +63,11 @@ class AnalysisForm(QWidget):
         self.name = QLineEdit(self._base.get("name", default_name))
         self.kind = QComboBox()
         for kind in ANALYSIS_TYPES:
-            self.kind.addItem(kind, kind)
+            self.kind.addItem(ANALYSIS_TITLES.get(kind, kind), kind)
         self.kind.setCurrentIndex(
             max(0, self.kind.findData(self._base.get("type", "coincidences")))
         )
-        self.kind.setToolTip("\n".join(f"{k}: {v}" for k, v in _DESCRIBE.items()))
+        self.kind.setToolTip("\n".join(f"{ANALYSIS_TITLES[k]}: {v}" for k, v in _DESCRIBE.items()))
         self.channel_labels = [QLabel() for _ in range(3)]
         self.channel_combos = [QComboBox() for _ in range(3)]
         duration = analyze(Duration)
@@ -130,9 +123,9 @@ class AnalysisForm(QWidget):
     def _fill_combo(self, combo: QComboBox, current: str | None) -> None:
         combo.clear()
         for channel in self._channels:
-            combo.addItem(channel, channel)
+            combo.addItem(channel_label(channel), channel)
         if current and combo.findData(current) < 0:
-            combo.addItem(f"{current} (not in this setup)", current)
+            combo.addItem(f"{channel_label(current)} (not in this setup)", current)
         combo.setCurrentIndex(combo.findData(current) if current else (0 if combo.count() else -1))
 
     def _load(self, spec: dict[str, Any]) -> None:
@@ -289,7 +282,8 @@ class AnalysesEditor(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         for spec in self.document.setup.analyses:
-            self.list.addItem(_summary(spec))
+            item = QListWidgetItem(analysis_label(spec), self.list)
+            item.setToolTip(f"{spec.get('name', '?')} ({spec.get('type', '?')})")
         if self.list.count():
             self.list.setCurrentRow(min(max(current, 0), self.list.count() - 1))
         self.list.blockSignals(False)

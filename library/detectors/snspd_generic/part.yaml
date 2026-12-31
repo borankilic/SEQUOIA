@@ -1,6 +1,6 @@
 type: SNSPD
 manufacturer: generic
-model: SNSPD, fiber coupled
+model: SNSPD, fiber-coupled
 description: Generic placeholder values and SDE curve (not a vendor spec). The polarization
   extinction is 1 (insensitive); set the measured value and axis for a real detector.
 params:

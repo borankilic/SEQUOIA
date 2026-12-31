@@ -36,6 +36,7 @@ from sequoia.gui.inspector.fields import (
     make_editor,
 )
 from sequoia.gui.inspector.measurement import MeasurementEditor
+from sequoia.gui.names import channel_label, humanize_id, part_title, type_name
 from sequoia.setup.model import CableLink, FiberLink, FiberPolarization, FreeSpaceLink
 from sequoia.setup.validate import FIBER_TYPE
 
@@ -63,6 +64,7 @@ LINK_HINTS = {
     "delay": "Signal delay of the cable, e.g. 5 ns.",
 }
 LINK_EXAMPLES = {"length": "100 mm", "delay": "5 ns"}
+_LINK_KINDS = {"free_space": "Free-space", "fiber": "Fiber", "cable": "Cable"}
 
 
 def _label(text: str, role: str = "", wrap: bool = True) -> QLabel:
@@ -204,11 +206,11 @@ class PartHeader(QWidget):
         except SequoiaError as exc:
             self.error = str(exc)
         if self.part is not None:
-            title = " ".join(p for p in (self.part.manufacturer, self.part.model) if p)
-            title = title or part_ref.rsplit("/", 1)[-1]
-            head = _label(f"<b>{title}</b>")
-            layout.addWidget(head)
-            layout.addWidget(_label(f"{self.part.type} ({kind}) - {part_ref}", "muted"))
+            title = part_title(self.part.manufacturer, self.part.model, part_ref)
+            layout.addWidget(_label(f"<b>{humanize_id(item_id)}</b>"))
+            layout.addWidget(_label(title))
+            what = "probe" if kind == "p" else type_name(self.part.type, long=True)
+            layout.addWidget(_label(f"{what} · {part_ref}", "muted"))
             if self.part.serial:
                 layout.addWidget(_label(f"serial {self.part.serial}", "muted"))
             if self.part.description:
@@ -216,7 +218,6 @@ class PartHeader(QWidget):
         else:
             layout.addWidget(_label(f"<b>{part_ref}</b>"))
             layout.addWidget(_label(self.error or "", "error"))
-        layout.addWidget(_label(f"id: {item_id}", "muted"))
         self.issue = _label("", "error")
         self.issue.setVisible(False)
         layout.addWidget(self.issue)
@@ -405,8 +406,8 @@ class LinkForm(QWidget):
         self.link_kind = link.kind
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_label(f"<b>Link {link.id}</b>"))
-        layout.addWidget(_label(f"{link.kind}: {link.src} -> {link.dst}", "muted"))
+        layout.addWidget(_label(f"<b>{_LINK_KINDS.get(link.kind, link.kind)} link</b>"))
+        layout.addWidget(_label(f"{channel_label(link.src)} → {channel_label(link.dst)}", "muted"))
         id_spec = FieldSpec("str")
         self.id_row = FieldRow(
             "id",
@@ -490,8 +491,8 @@ class LinkForm(QWidget):
             if info.type == FIBER_TYPE:
                 kind = self.document._fiber_kind(info.ref)
                 tag = self._FIBER_KINDS.get(kind, "?")
-                name = " ".join(p for p in (info.manufacturer, info.model) if p)
-                items.append((f"[{tag}] {name} ({info.ref})" if name else info.ref, info.ref))
+                name = part_title(info.manufacturer, info.model, info.ref)
+                items.append((f"[{tag}] {name}", info.ref))
         items.sort(key=lambda x: x[0])
         editor.set_choices(items)
         return editor
@@ -541,16 +542,16 @@ class SetupForm(QWidget):
         layout.addWidget(_label("<b>Setup</b>"))
         spec = FieldSpec("str")
         self.rows: dict[str, FieldRow] = {
-            "name": FieldRow("name", spec, make_editor(spec), self._name, track_default=False),
+            "name": FieldRow("Name", spec, make_editor(spec), self._name, track_default=False),
             "description": FieldRow(
-                "description", spec, MultilineEditor(), self._description, track_default=False
+                "Description", spec, MultilineEditor(), self._description, track_default=False
             ),
             "grid_cell": FieldRow(
-                "grid cell",
+                "Grid cell size",
                 analyze(Length),
                 make_editor(analyze(Length)),
                 self._grid,
-                description="physical size of one canvas grid cell (used by lock-to-canvas links)",
+                description="Physical size of one canvas grid cell (used by lock-to-canvas links).",
                 track_default=False,
             ),
         }
@@ -589,7 +590,7 @@ class SetupForm(QWidget):
             "Measurement (defined)" if s.measurement is not None else "Measurement"
         )
         self.summary.setText(
-            f"{len(s.instances)} instances, {len(s.links)} links, {len(s.probes)} probes"
+            f"{len(s.instances)} components, {len(s.links)} links, {len(s.probes)} probes"
         )
 
 

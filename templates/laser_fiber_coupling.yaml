@@ -1,4 +1,4 @@
-name: laser to fiber coupling
+name: Laser to fiber coupling
 description: >
   780 nm laser, 2:1 telescope (mode matching), two mirrors, fiber coupler (free space -> fiber),
   2 m SMF, fiber collimator (fiber -> free space), photodiode. The collimated output waist is

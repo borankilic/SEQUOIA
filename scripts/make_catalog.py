@@ -115,7 +115,7 @@ def filters():
         add(
             f"filters/bp_{c}_{w}nm",
             "SpectralFilter",
-            f"{c} nm band-pass, {w} nm FWHM, OD 5 blocking",
+            f"{c} nm band-pass filter, {w} nm FWHM, OD 5 blocking",
             {
                 "transmission": curve(x, t),
                 "damage_threshold_cw": 1000.0 if w >= 10 else 500.0,
@@ -151,7 +151,7 @@ def filters():
         add(
             f"filters/nd_filter_od{name}",
             "NDFilter",
-            f"neutral density filter, OD {od:g}",
+            f"Neutral density filter, OD {od:g}",
             {"optical_density": od, "damage_threshold_cw": 100.0},
         )
 
@@ -161,7 +161,7 @@ def lenses():
         add(
             f"freespace/lens_pcx_f{f}mm",
             "Lens",
-            f"plano-convex lens f = {f} mm, N-BK7, 25.4 mm, AR 400-700 nm",
+            f"Plano-convex lens, f = {f} mm, N-BK7, 25.4 mm, AR 400–700 nm",
             {
                 "focal_length": q(f, "mm"),
                 "focal_length_curve": chromatic_focal(f),
@@ -179,7 +179,7 @@ def lenses():
         add(
             f"freespace/lens_achromat_f{f}mm",
             "Lens",
-            f"achromatic doublet f = {f} mm, 25.4 mm, AR 400-700 nm",
+            f"Achromatic doublet, f = {f} mm, 25.4 mm, AR 400–700 nm",
             {
                 "focal_length": q(f, "mm"),
                 "focal_length_curve": curve(x, f * 1e-3 * shift, "focal length", "m"),
@@ -194,7 +194,7 @@ def lenses():
         add(
             f"freespace/lens_pcv_f{abs(f)}mm",
             "Lens",
-            f"plano-concave lens f = {f} mm, 25.4 mm",
+            f"Plano-concave lens, f = {f} mm, 25.4 mm",
             {
                 "focal_length": q(f, "mm"),
                 "focal_length_curve": chromatic_focal(f),
@@ -206,7 +206,7 @@ def lenses():
     add(
         "freespace/lens_aspheric_f11mm",
         "Lens",
-        "aspheric lens f = 11 mm, NA 0.25, AR 600-1050 nm",
+        "Aspheric lens, f = 11 mm, NA 0.25, AR 600–1050 nm",
         {
             "focal_length": q(11, "mm"),
             "clear_aperture": q(5.5, "mm"),
@@ -220,7 +220,7 @@ def lenses():
         add(
             f"freespace/objective_{mag}x_na{str(na).replace('.', 'p')}",
             "Objective",
-            f"{mag}x objective, NA {na}",
+            f"{mag}× microscope objective, NA {na}",
             {
                 "effective_focal_length": q(f, "mm"),
                 "numerical_aperture": na,
@@ -238,7 +238,7 @@ def mirrors():
     add(
         "freespace/mirror_silver",
         "Mirror",
-        "protected silver mirror, 25.4 mm",
+        "Protected silver mirror, 25.4 mm",
         {
             "reflectance": curve(x, silver, "reflectance"),
             "clear_aperture": q(22.9, "mm"),
@@ -250,7 +250,7 @@ def mirrors():
     add(
         "freespace/mirror_aluminum",
         "Mirror",
-        "protected aluminum mirror, 25.4 mm",
+        "Protected aluminum mirror, 25.4 mm",
         {
             "reflectance": curve(x, np.where(x < 350, 0.88, alu), "reflectance"),
             "clear_aperture": q(22.9, "mm"),
@@ -262,7 +262,7 @@ def mirrors():
     add(
         "freespace/mirror_gold",
         "Mirror",
-        "protected gold mirror, 25.4 mm",
+        "Protected gold mirror, 25.4 mm",
         {
             "reflectance": curve(x, gold, "reflectance"),
             "clear_aperture": q(22.9, "mm"),
@@ -275,7 +275,7 @@ def mirrors():
         add(
             f"freespace/mirror_dielectric_{lo}_{hi}nm",
             "Mirror",
-            f"broadband dielectric mirror {lo}-{hi} nm, 25.4 mm",
+            f"Broadband dielectric mirror, {lo}–{hi} nm, 25.4 mm",
             {
                 "reflectance": curve(x, r, "reflectance"),
                 "clear_aperture": q(22.9, "mm"),
@@ -288,7 +288,7 @@ def mirrors():
         add(
             f"freespace/beamsplitter_{name}",
             "BeamSplitter",
-            f"plate beam splitter R:T = {r_pct}:{100 - r_pct}",
+            f"Plate beam splitter, R:T = {r_pct}:{100 - r_pct}",
             {
                 "reflectance": r_pct / 100.0,
                 "absorption": 0.01,
@@ -298,7 +298,7 @@ def mirrors():
     add(
         "freespace/beamsplitter_cube_50_50_pol_dependent",
         "BeamSplitter",
-        "non-polarizing cube beam splitter 50:50 with 5% polarization dependence",
+        "Non-polarizing cube beam splitter 50:50, 5% polarization dependence",
         {"reflectance": 0.5, "reflectance_v": 0.55, "absorption": 0.01, "wavefront_error": 0.05},
         "Rs differs from Rp, as for real 'non-polarizing' cubes.",
     )
@@ -310,7 +310,7 @@ def polarization():
             add(
                 f"polarization/{tag}_{wl}_zero_order",
                 "WavePlate",
-                f"zero-order {'half' if waves == 0.5 else 'quarter'}-wave plate, {wl} nm",
+                f"Zero-order {'half' if waves == 0.5 else 'quarter'}-wave plate, {wl} nm",
                 {
                     "retardance": waves,
                     "design_wavelength": q(wl, "nm"),
@@ -324,7 +324,7 @@ def polarization():
     add(
         "polarization/hwp_633_multi_order",
         "WavePlate",
-        "multi-order half-wave plate, 633 nm (order 10)",
+        "Multi-order half-wave plate, 633 nm (order 10)",
         {
             "retardance": 0.5,
             "order": 10,
@@ -339,7 +339,7 @@ def polarization():
         add(
             f"polarization/{tag}_achromatic_500_900nm",
             "WavePlate",
-            f"achromatic {name}-wave plate, 500-900 nm",
+            f"Achromatic {name}-wave plate, 500–900 nm",
             {
                 "retardance": waves,
                 "design_wavelength": q(700, "nm"),
@@ -349,11 +349,15 @@ def polarization():
                 "transmission": 0.99,
             },
         )
-    for er, name, t in ((1e5, "glan_taylor", 0.95), (1e3, "film", 0.8), (1e2, "wire_grid", 0.75)):
+    for er, name, title, t in (
+        (1e5, "glan_taylor", "Glan–Taylor", 0.95),
+        (1e3, "film", "Film", 0.8),
+        (1e2, "wire_grid", "Wire-grid", 0.75),
+    ):
         add(
             f"polarization/polarizer_{name}",
             "Polarizer",
-            f"{name.replace('_', '-')} polarizer, extinction ratio {er:g}",
+            f"{title} polarizer, extinction ratio {er:g}",
             {
                 "extinction_ratio": er,
                 "transmission": t,
@@ -364,7 +368,7 @@ def polarization():
     add(
         "polarization/pbs_cube_broadband",
         "PBS",
-        "broadband polarizing beam splitter cube, Tp 0.95 / Rs 0.995, finite extinction",
+        "Broadband polarizing beam splitter cube, Tp 0.95 / Rs 0.995, finite extinction",
         {
             "transmittance_p": 0.95,
             "transmittance_s": 0.005,
@@ -421,7 +425,7 @@ def fibers():
         add(
             f"fiber/mmf_{core}um_na{str(na).replace('.', 'p')}",
             "OpticalFiber",
-            f"{core} um core multimode fiber, NA {na}",
+            f"{core} µm core multimode fiber, NA {na}",
             {
                 "kind": "mmf",
                 "core_diameter": q(core, "um"),
@@ -433,7 +437,7 @@ def fibers():
         add(
             f"fiber/coupler_{name}",
             "FiberCoupler",
-            f"FC fiber collimator / coupler f = {f} mm",
+            f"FC fiber collimator/coupler, f = {f:g} mm",
             {
                 "focal_length": q(f, "mm"),
                 "clear_aperture": q(f * 0.9, "mm"),
@@ -445,7 +449,7 @@ def fibers():
         add(
             f"fiber/collimator_{name}",
             "FiberCollimator",
-            f"FC fiber collimator (fiber -> free space) f = {f} mm",
+            f"FC fiber collimator, f = {f:g} mm (fiber to free space)",
             {
                 "focal_length": q(f, "mm"),
                 "clear_aperture": q(f * 0.9, "mm"),
@@ -457,13 +461,13 @@ def fibers():
         add(
             f"fiber/beamsplitter_50_50_{name}",
             "FiberBeamSplitter",
-            f"2x2 single-mode fiber coupler 50:50, {wl} nm",
+            f"2×2 single-mode fiber coupler 50:50, {wl} nm",
             {"split_ratio": 0.5, "transmission": 0.97},
         )
     add(
         "fiber/beamsplitter_90_10_810",
         "FiberBeamSplitter",
-        "2x2 single-mode fiber coupler 90:10, 810 nm",
+        "2×2 single-mode fiber coupler 90:10, 810 nm",
         {"split_ratio": 0.9, "transmission": 0.97},
     )
 
@@ -487,7 +491,7 @@ def detectors_and_sources():
     add(
         "detectors/snspd_telecom",
         "SNSPD",
-        "SNSPD, fiber coupled, optimized for 1550 nm",
+        "SNSPD, fiber-coupled, optimized for 1550 nm",
         {
             "efficiency": curve(
                 sx, np.interp(sx, [1000, 1300, 1550, 1700], [0.5, 0.85, 0.9, 0.7]), "efficiency"
@@ -552,7 +556,7 @@ def detectors_and_sources():
         add(
             f"sources/fock_{n}photon_810",
             "FockSource",
-            f"idealised Fock source, exactly {n} photon{'s' * (n > 1)} per pulse, 810 nm, 80 MHz",
+            f"Ideal Fock source, {n} photon{'s' * (n > 1)} per pulse, 810 nm, 80 MHz",
             {
                 "wavelength": q(810, "nm"),
                 "photons_per_pulse": n,
@@ -569,7 +573,7 @@ def phase_shifters():
     add(
         "polarization/phase_shifter_ideal",
         "PhaseShifter",
-        "ideal optical phase shifter (lossless)",
+        "Ideal optical phase shifter (lossless)",
         {},
         "Idealised model part: explicit phase on both polarizations or on one linear component.",
     )

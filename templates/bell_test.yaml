@@ -1,4 +1,4 @@
-name: polarization-entanglement (Bell/CHSH) measurement
+name: Polarization entanglement and Bell (CHSH) test
 description: >
   A polarization-entangled source (|phi+>, visibility 0.97) sends the signal to analyser A and the
   idler to analyser B. Each analyser is a half-wave plate, a quarter-wave plate and a PBS; both PBS

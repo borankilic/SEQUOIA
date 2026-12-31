@@ -20,6 +20,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sequoia.gui.names import (
+    ANALYSIS_KINDS,
+    channel_label,
+    humanize_id,
+    problem_label,
+    readout_label,
+)
 from sequoia.gui.recipes import ALL_TOOLS, RECIPES, TASKS, recipe_text
 from sequoia.gui.simulation import SimulationOutcome
 
@@ -218,7 +225,16 @@ def _header_tips(table: QTableWidget, tips: dict[int, str]) -> None:
             item.setToolTip(tip)
 
 
-LINK_HEADERS = ["Link", "Kind", "From → To", "P end [mW]", "w_x [mm]", "w_y [mm]", "R_x [m]", "DOP"]
+LINK_HEADERS = [
+    "Link",
+    "Kind",
+    "From → To",
+    "Power at end [mW]",
+    "Beam radius x [mm]",
+    "Beam radius y [mm]",
+    "Wavefront radius x [m]",
+    "Degree of polarization",
+]
 LINK_TIPS = {
     3: "classical power at the end of the link",
     4: "1/e^2 beam radius at the end of the link",
@@ -376,6 +392,7 @@ MODEL_SUMMARY = {
     "CHSH": "rate engine at the four setting pairs; fair sampling, a forecast",
     "Compare": "least-squares fits with Poisson or given weights; identifiability is checked",
 }
+_LINK_KINDS = {"free_space": "Free space", "fiber": "Fiber", "cable": "Cable"}
 TOOL_TITLES = ("Diagnostics", "Links", "Readouts && probes", "Rate counts")
 SUBJECT_COLUMN = 4
 MAX_HELP_ISSUES = 3
@@ -409,12 +426,17 @@ class ResultsDock(QWidget):
         self._labels: dict[str, str] = {}
         self._tips: dict[str, str] = {}
 
-        self.diagnostics = _make_table(["", "Engine", "Run", "Code", "Subject", "Message"])
+        self.diagnostics = _make_table(
+            ["", "Engine", "Run", "Problem", "Subject", "Message", "Code"]
+        )
+        self.diagnostics.horizontalHeader().setStretchLastSection(False)
+        self.diagnostics.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         _header_tips(
             self.diagnostics,
             {
                 1: "the engine or tab that produced the row; 'setup' for checks of the drawn setup",
                 2: "the run that produced the row; 'current' for the latest base simulation",
+                6: "the machine-readable diagnostic code",
             },
         )
         self.diagnostics.itemSelectionChanged.connect(self._issue_selected)
@@ -781,12 +803,22 @@ class ResultsDock(QWidget):
                 _severity_icon(issue.severity if issue.severity in SEVERITY_COLOR else "warning")
             )
             color = QBrush(SEVERITY_COLOR.get(issue.severity, QColor("gray")))
-            code = _NumItem(issue.code)
-            code.setForeground(color)
+            problem = _NumItem(problem_label(issue.code), tooltip=issue.code)
+            problem.setForeground(color)
             subject = _NumItem(issue.subject)
             subject.setData(Qt.ItemDataRole.UserRole, issue.subject)
             message = _NumItem(issue.message.replace("\n", " "), tooltip=issue.message)
-            rows.append([icon_item, _NumItem(engine), _NumItem(run), code, subject, message])
+            rows.append(
+                [
+                    icon_item,
+                    _NumItem(engine),
+                    _NumItem(run),
+                    problem,
+                    subject,
+                    message,
+                    _NumItem(issue.code),
+                ]
+            )
         _fill(self.diagnostics, rows)
         self.diagnostics.setColumnWidth(0, 28)
         n = len(tagged)
@@ -834,8 +866,11 @@ class ResultsDock(QWidget):
                 light = state.end
                 row = [
                     _NumItem(state.id),
-                    _NumItem(state.kind),
-                    _NumItem(f"{state.src} → {state.dst}"),
+                    _NumItem(_LINK_KINDS.get(state.kind, state.kind)),
+                    _NumItem(
+                        f"{channel_label(state.src)} → {channel_label(state.dst)}",
+                        tooltip=f"{state.src} → {state.dst}",
+                    ),
                 ]
                 if light is None:
                     row += [_NumItem("no light", -1.0, "no light reaches the end of this link")]
@@ -884,22 +919,24 @@ class ResultsDock(QWidget):
             if classical.readouts:
                 group = _node(tree, "Readouts", bold=True)
                 for inst_id, values in classical.readouts.items():
-                    inst = _node(group, inst_id)
+                    inst = _node(group, humanize_id(inst_id))
+                    inst.setToolTip(0, inst_id)
                     for key, value in values.items():
-                        _node(inst, key, _format_value(key, value))
+                        _node(inst, readout_label(key), _format_value(key, value))
             if classical.probes:
                 group = _node(tree, "Probes", bold=True)
                 for probe_id, values in classical.probes.items():
-                    probe = _node(group, probe_id)
+                    probe = _node(group, humanize_id(probe_id))
+                    probe.setToolTip(0, probe_id)
                     for key, value in values.items():
                         if (
                             isinstance(value, list | tuple)
                             or hasattr(value, "__len__")
                             and not isinstance(value, str)
                         ):
-                            _node(probe, key, f"[{len(value)} values]")
+                            _node(probe, readout_label(key), f"[{len(value)} values]")
                         else:
-                            _node(probe, key, _format_value(key, value))
+                            _node(probe, readout_label(key), _format_value(key, value))
         tree.expandAll()
         tree.resizeColumnToContents(0)
         tree.setUpdatesEnabled(True)
@@ -916,8 +953,11 @@ class ResultsDock(QWidget):
                 survival = d.get("survival")
                 rows.append(
                     [
-                        _NumItem(name or "-", tooltip=None if name else "not on a tagger channel"),
-                        _NumItem(det_id),
+                        _NumItem(
+                            channel_label(name) if name else "-",
+                            tooltip=name or "not on a tagger channel",
+                        ),
+                        _NumItem(humanize_id(det_id), tooltip=det_id),
                         _NumItem(eng(d["singles_hz"], "Hz"), d["singles_hz"]),
                         _NumItem(eng(d["pair_singles_hz"], "Hz"), d["pair_singles_hz"]),
                         _NumItem(eng(d["background_hz"], "Hz"), d["background_hz"]),
@@ -940,7 +980,7 @@ class ResultsDock(QWidget):
                 [
                     _NumItem(m["metric"]),
                     _NumItem(shown, value),
-                    _NumItem(m["analysis"]),
+                    _NumItem(humanize_id(m["analysis"]), tooltip=m["analysis"]),
                     _NumItem(m["definition"], tooltip=m["definition"]),
                 ]
             )
@@ -955,7 +995,9 @@ class ResultsDock(QWidget):
                 group = _node(tree, "Pair sources", bold=True)
                 for inst_id, s in rates.sources.items():
                     kind = f"pulsed, {eng(s['repetition_rate_hz'], 'Hz')}" if s["pulsed"] else "CW"
-                    item = _node(group, inst_id, f"{eng(s['rate_hz'], 'pairs/s')} ({kind})")
+                    item = _node(
+                        group, humanize_id(inst_id), f"{eng(s['rate_hz'], 'pairs/s')} ({kind})"
+                    )
                     _node(item, "bandwidth", eng(s["dnu_hz"], "Hz"))
                     for role in ("signal", "idler"):
                         wl = s.get(f"{role}_wavelength_m")
@@ -964,7 +1006,11 @@ class ResultsDock(QWidget):
             if rates.pairs:
                 group = _node(tree, "Coincidence rates (all times)", bold=True)
                 for (a, b), p in rates.pairs.items():
-                    _node(group, f"{a} × {b}", eng(p["coincidence_rate_hz"], "Hz"))
+                    _node(
+                        group,
+                        f"{channel_label(a)} × {channel_label(b)}",
+                        eng(p["coincidence_rate_hz"], "Hz"),
+                    )
             if rates.analyses:
                 group = _node(tree, "Analyses", bold=True)
                 for name, a in rates.analyses.items():
@@ -990,7 +1036,12 @@ class ResultsDock(QWidget):
         chans = a.get("channels")
         if chans is None and "herald" in a:
             chans = [a["herald"], a["a"], a["b"]]
-        item = _node(parent, f"{name} [{kind}]", " × ".join(chans) if chans else "")
+        item = _node(
+            parent,
+            f"{humanize_id(name)}: {ANALYSIS_KINDS.get(kind, kind)}",
+            " × ".join(channel_label(c) for c in chans) if chans else "",
+        )
+        item.setToolTip(0, f"{name} [{kind}]")
         listed = _ANALYSIS_FIELDS.get(kind)
         shown = set()
         if listed is not None:
@@ -1003,9 +1054,9 @@ class ResultsDock(QWidget):
             if key in shown or key in ("type", "channels", "by_role") or key.startswith("_"):
                 continue
             if isinstance(value, bool | int | float):
-                _node(item, key, plain(value))
+                _node(item, readout_label(key), plain(value))
             elif isinstance(value, str):
-                _node(item, key, value)
+                _node(item, readout_label(key), value)
         for role, d in (a.get("by_role") or {}).items():
             if isinstance(d, dict) and d.get("trace_a", 0) > 0:
                 _node(

@@ -1,4 +1,4 @@
-name: SPDC pair source, coincidence and CAR
+name: SPDC pair source with coincidences and CAR
 description: >
   405 nm CW pump focused into a 10 mm type-II PPKTP crystal. After the pump-blocking long-pass and
   an 810 nm band-pass a PBS splits the H signal and V idler into two single-mode fibers and two

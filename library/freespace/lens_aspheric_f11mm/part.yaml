@@ -1,6 +1,6 @@
 type: Lens
 manufacturer: generic
-model: aspheric lens f = 11 mm, NA 0.25, AR 600-1050 nm
+model: Aspheric lens, f = 11 mm, NA 0.25, AR 600–1050 nm
 description: 'Aspheric collimation lens: almost no spherical aberration, small aperture.'
 params:
   wavefront_error: 0.02

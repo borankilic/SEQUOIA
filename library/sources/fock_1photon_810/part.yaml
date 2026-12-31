@@ -1,6 +1,6 @@
 type: FockSource
 manufacturer: generic
-model: idealised Fock source, exactly 1 photon per pulse, 810 nm, 80 MHz
+model: Ideal Fock source, 1 photon per pulse, 810 nm, 80 MHz
 description: 'Idealised model part: deterministic photon number, no loss, no multi-photon noise.'
 params:
   wavelength:

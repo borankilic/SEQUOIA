@@ -1,6 +1,6 @@
 type: Objective
 manufacturer: generic
-model: 10x microscope objective, NA 0.25
+model: 10× microscope objective, NA 0.25
 description: Generic placeholder objective (not a vendor part).
 params:
   effective_focal_length: 18 mm

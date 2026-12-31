@@ -1,6 +1,6 @@
 type: WavePlate
 manufacturer: generic
-model: achromatic quarter-wave plate, 500-900 nm
+model: Achromatic quarter-wave plate, 500–900 nm
 params:
   retardance: 0.25
   design_wavelength:

@@ -150,11 +150,11 @@ class MainWindow(QMainWindow):
         self.results_dock = self._dock(
             self.results, "Results", "dock_results", Qt.DockWidgetArea.BottomDockWidgetArea
         )
-        self.palette.setMinimumWidth(240)
+        self.palette.setMinimumWidth(260)
         self.inspector.setMinimumWidth(330)
         self.results.setMinimumHeight(110)
         self.resize(1500, 920)
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [300, 400], Qt.Horizontal)
+        self.resizeDocks([self.palette_dock, self.inspector_dock], [330, 400], Qt.Horizontal)
         self.resizeDocks([self.results_dock], [300], Qt.Vertical)
 
     def _action(self, text, slot, shortcut=None, checkable=False, checked=False) -> QAction:
@@ -636,7 +636,7 @@ class MainWindow(QMainWindow):
         self.restoreState(self._default_state)
         for dock in (self.palette_dock, self.inspector_dock, self.results_dock):
             dock.show()
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [280, 340], Qt.Horizontal)
+        self.resizeDocks([self.palette_dock, self.inspector_dock], [320, 340], Qt.Horizontal)
         self.resizeDocks([self.results_dock], [230], Qt.Vertical)
 
     def _ask_discard(self, _window) -> str:

@@ -1,4 +1,4 @@
-name: laser and power meter
+name: Laser and power meter
 description: >
   Minimal starter: a 780 nm laser, a neutral-density filter and a photodiode with a power meter
   on the link. Drag more parts from the palette and link them to build your experiment.

@@ -1,6 +1,6 @@
 type: FiberCoupler
 manufacturer: generic
-model: f = 11 mm fiber coupler
+model: Fiber coupler, f = 11 mm
 params:
   focal_length: 11 mm
   clear_aperture: 6 mm

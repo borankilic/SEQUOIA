@@ -1,4 +1,4 @@
-name: Sagnac polarization-entangled source with CHSH analysers
+name: Sagnac polarization-entangled source with CHSH analyzers
 description: >
   Type-II PPKTP Sagnac source (30 mm, 405 nm -> 810 + 810 nm) followed by a polarization analyser
   per photon. In the lab the 405 nm pump is set to diagonal polarization by a HWP at 22.5 deg,

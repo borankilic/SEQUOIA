@@ -1,4 +1,4 @@
-name: heralded HBT with type-II PPKTP
+name: Heralded HBT with type-II PPKTP
 description: >
   405 nm CW pump focused into a 10 mm type-II PPKTP crystal. The pump-blocking long-pass filter, an
   810 nm band-pass and a PBS separate the pump, the H signal and the V idler. The idler goes to a herald SPAD; the signal

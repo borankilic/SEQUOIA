@@ -24,7 +24,7 @@ def format_metres(value: float) -> str:
         return f"{value:.3g} m"
     if value >= 1e-3:
         return f"{value * 1e3:.3g} mm"
-    return f"{value * 1e6:.3g} um"
+    return f"{value * 1e6:.3g} µm"
 
 
 def edit_field(link) -> str:

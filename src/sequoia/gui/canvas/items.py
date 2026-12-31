@@ -14,6 +14,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QGraphicsItem
 
 from sequoia.components.base import PortDirection, PortKind
+from sequoia.gui.names import humanize_id, port_label, type_name
 
 CELL = 40.0
 SNAP_CELLS = 0.5
@@ -79,7 +80,10 @@ def body_size(instance_id: str, type_label: str, ports) -> tuple[float, float]:
     n = max(len(ins), len(outs), 1)
     height = max(2.0, 0.5 * (n + 1)) * CELL
     fm = QFontMetricsF(font("port"))
-    side = max([fm.horizontalAdvance(p.name) for p in ports if p.name not in ("in", "out")] or [0])
+    side = max(
+        [fm.horizontalAdvance(port_label(p.name)) for p in ports if p.name not in ("in", "out")]
+        or [0]
+    )
     need = 2 * side + 36
     return max(2, math.ceil(need / CELL)) * CELL, height
 
@@ -131,7 +135,11 @@ class ComponentItem(QGraphicsItem):
 
     @property
     def type_label(self) -> str:
-        return self.part.rsplit("/", 1)[-1]
+        return type_name(self.type_name) or humanize_id(self.part.rsplit("/", 1)[-1])
+
+    @property
+    def display_name(self) -> str:
+        return humanize_id(self.instance_id)
 
     def update_from(self, instance, ports, valid: bool) -> None:
         self.prepareGeometryChange()
@@ -237,10 +245,16 @@ class ComponentItem(QGraphicsItem):
     def hoverMoveEvent(self, event) -> None:
         name = self.port_at(event.scenePos())
         if name is None:
-            self.setToolTip(f"{self.instance_id} ({self.part})")
+            self.setToolTip(
+                f"{self.display_name} ({type_name(self.type_name, long=True) or self.part})\n"
+                f"id: {self.instance_id}, part: {self.part}"
+            )
         else:
             spec = self.port_spec(name)
-            self.setToolTip(f"{self.instance_id}.{name} ({spec.kind}, {spec.direction})")
+            self.setToolTip(
+                f"{self.display_name}, port {port_label(name)}\n"
+                f"{self.instance_id}.{name} ({spec.kind}, {spec.direction})"
+            )
         super().hoverMoveEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
@@ -314,9 +328,9 @@ class ComponentItem(QGraphicsItem):
             if show_ports
             and p.name in self._local
             and self._shows_label(p.name)
-            and fm_p.horizontalAdvance(p.name) <= self._w / 2 - 6
+            and fm_p.horizontalAdvance(port_label(p.name)) <= self._w / 2 - 6
         ]
-        side = max([fm_p.horizontalAdvance(n) for n in shown] or [0.0])
+        side = max([fm_p.horizontalAdvance(port_label(n)) for n in shown] or [0.0])
         gray = QColor(text_color)
         gray.setAlpha(150)
         self._paint_icon(painter, text_color, side)
@@ -328,7 +342,7 @@ class ComponentItem(QGraphicsItem):
             painter.drawText(
                 QRectF(rect.left(), rect.top(), rect.width(), fm_i.height()),
                 Qt.AlignHCenter | Qt.AlignTop,
-                fm_i.elidedText(self.instance_id, Qt.ElideRight, rect.width()),
+                fm_i.elidedText(self.display_name, Qt.ElideRight, rect.width()),
             )
             if label_visible("type", zoom) and zoom >= 0.9:
                 fm_t = QFontMetricsF(font("type"))
@@ -372,11 +386,12 @@ class ComponentItem(QGraphicsItem):
                 painter.rotate(ang)
                 painter.setFont(f_port)
                 painter.setPen(gray)
-                tw = fm_p.horizontalAdvance(name)
+                text = port_label(name)
+                tw = fm_p.horizontalAdvance(text)
                 forward = t[0] * d.x() + t[1] * d.y() >= 0
                 x0 = 0.0 if forward else -tw
                 painter.drawText(
-                    QRectF(x0, -fm_p.height() / 2, tw, fm_p.height()), Qt.AlignCenter, name
+                    QRectF(x0, -fm_p.height() / 2, tw, fm_p.height()), Qt.AlignCenter, text
                 )
                 painter.restore()
 
@@ -390,11 +405,12 @@ class ProbeItem(QGraphicsItem):
         self.link_id = link_id
         self.setFlags(QGraphicsItem.ItemIsSelectable)
         self.setZValue(3)
-        self.setToolTip(f"{probe_id} ({part}) on {link_id}")
+        self.label = humanize_id(probe_id)
+        self.setToolTip(f"{self.label} on link {link_id}\nid: {probe_id}, part: {part}")
 
     def boundingRect(self) -> QRectF:
         f = font("port", self.canvas.zoom)
-        w = QFontMetricsF(f).horizontalAdvance(self.probe_id)
+        w = QFontMetricsF(f).horizontalAdvance(self.label)
         return QRectF(
             -9,
             -14 - QFontMetricsF(f).height() - 4,
@@ -427,4 +443,4 @@ class ProbeItem(QGraphicsItem):
         painter.drawPath(tri)
         painter.setFont(font("port", self.canvas.zoom))
         painter.setPen(pal.windowText().color())
-        painter.drawText(QPointF(-8, -14), self.probe_id)
+        painter.drawText(QPointF(-8, -14), self.label)

@@ -1,6 +1,6 @@
 type: FiberCoupler
 manufacturer: generic
-model: FC fiber collimator / coupler f = 15.0 mm
+model: FC fiber collimator/coupler, f = 15 mm
 params:
   wavefront_error: 0.05
   focal_length:

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from sequoia import data
 from sequoia.data import Curve, FileRef, Scalar, Surface
+from sequoia.gui.names import field_label
 
 MISSING = object()
 NONE_TYPE = type(None)
@@ -954,10 +955,10 @@ class FieldRow(QWidget):
         self._committing = False
         self.is_set = False
 
-        self.label = QLabel(label or name)
+        self.label = QLabel(label or field_label(name))
         if description:
-            self.label.setToolTip(description)
             editor.setToolTip(description)
+        self.label.setToolTip(f"{description}\n\n{name}" if description else name)
         self.optional_box = QCheckBox("set", self)
         self.optional_box.setVisible(spec.optional and can_unset)
         self.reset_button = QToolButton(self)

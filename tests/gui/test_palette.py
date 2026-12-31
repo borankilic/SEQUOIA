@@ -11,10 +11,10 @@ def test_tree_content_and_order(qtbot, parts_library):
     qtbot.addWidget(palette)
     names = top_names(palette)
     assert names == [
-        "Sources",
-        "Freespace",
+        "Light sources",
+        "Free-space optics",
         "Filters",
-        "Fiber",
+        "Fiber optics",
         "Detectors",
         "Electronics",
         "Probes",
