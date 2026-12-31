@@ -74,7 +74,8 @@ def test_port_positions_rotation_flip(doc, scene):
 def test_ports_spacing_for_multiport(doc, scene):
     doc.add_instance("freespace/bs", [0, 0], instance_id="bs")
     ys = [scene.port_scene_position("bs", n).y() for n in ("in_a", "in_b")]
-    assert ys[1] - ys[0] == pytest.approx(scene.component_items["bs"]._h / 3)
+    assert ys[1] - ys[0] == pytest.approx(CELL)
+    assert (ys[0] + ys[1]) / 2 == pytest.approx(0.0)
     assert scene.port_scene_position("bs", "out_t").y() == pytest.approx(ys[0])
 
 
@@ -86,7 +87,7 @@ def test_link_tool_creates_and_rejects(doc, scene):
     item = scene.component_items["laser"]
     assert scene.start_link(item, "out", start)
     scene.update_link_drag(scene.port_scene_position("mirror", "in"))
-    assert messages[-1].startswith("connect")
+    assert "connect" in messages[-1].lower()
     assert scene.component_items["mirror"]._port_states["in"] == "valid"
     link_id = scene.finish_link(scene.port_scene_position("mirror", "in"))
     assert doc.setup.links[0].id == link_id

@@ -2,7 +2,7 @@ import itertools
 import math
 from dataclasses import dataclass, field
 
-from sequoia.gui.canvas.items import CELL, body_size
+from sequoia.gui.canvas.items import CELL, body_size, orientation, port_layout
 from sequoia.gui.document import SetupDocument
 
 LAYER_SPACING = 3.0
@@ -74,9 +74,98 @@ def _layers(document: SetupDocument) -> list[list[str]]:
     return out
 
 
+def _kind(document: SetupDocument, instance) -> str | None:
+    component = document.component(instance.id)
+    return type(component).__name__ if component is not None else None
+
+
+def _ports(document: SetupDocument, instance, rotation: float) -> dict:
+    ports = document.ports(instance.id)
+    kind = _kind(document, instance)
+    w, h = body_size(instance.id, "", ports, kind)
+    m11, m12, m21, m22 = orientation(rotation, bool(instance.flipped))
+    out = {}
+    for name, (x, y, ix, iy) in port_layout(kind, ports, w, h).items():
+        out[name] = (
+            (m11 * x + m21 * y) / CELL,
+            (m12 * x + m22 * y) / CELL,
+            -(m11 * ix + m21 * iy),
+            -(m12 * ix + m22 * iy),
+        )
+    return out
+
+
+def _align(layers, positions, sizes, document, by_id, rotations) -> None:
+    setup = document.setup
+    ports = {
+        m: _ports(document, by_id[m], rotations.get(m, by_id[m].rotation))
+        for layer in layers
+        for m in layer
+    }
+    incoming: dict[str, list] = {}
+    for link in setup.links:
+        a, pa = link.src.split(".")
+        b, pb = link.dst.split(".")
+        if a in ports and b in ports and pa in ports[a] and pb in ports[b]:
+            incoming.setdefault(b, []).append((a, pa, pb))
+    done: set[str] = set(layers[0]) if layers else set()
+    for layer in layers[1:]:
+        wanted: dict[str, float] = {}
+        fixed: list[str] = []
+        for m in layer:
+            h = sizes[m][1]
+            for a, pa, pb in incoming.get(m, []):
+                if a not in done:
+                    continue
+                _sx, sy, ox, oy = ports[a][pa]
+                base = positions[a][1] + sy
+                if abs(oy) < 1e-9 and abs(ox) > 0.5:
+                    wanted[m] = base - ports[m][pb][1]
+                    fixed.append(m)
+                elif abs(oy) > 0.5:
+                    wanted[m] = base + oy * (h / 2.0 + MEMBER_GAP)
+                break
+        order = sorted(layer, key=lambda m: wanted.get(m, positions[m][1]))
+        floor = -math.inf
+        for m in order:
+            h = sizes[m][1]
+            y = max(wanted.get(m, positions[m][1]), floor + h / 2.0)
+            positions[m][1] = y
+            floor = y + h / 2.0 + MEMBER_GAP
+        if fixed:
+            shift = positions[fixed[0]][1] - wanted[fixed[0]]
+            for m in layer:
+                positions[m][1] = _snap(positions[m][1] - shift)
+        else:
+            for m in layer:
+                positions[m][1] = _snap(positions[m][1])
+        done.update(layer)
+
+
+def _collides(moved, positions, sizes) -> bool:
+    def box(m):
+        (x, y), (w, h) = positions[m], sizes[m]
+        return x - w / 2, y - h / 2, x + w / 2, y + h / 2
+
+    for m in moved:
+        a = box(m)
+        for other in positions:
+            if other == m:
+                continue
+            b = box(other)
+            if (
+                a[0] < b[2] - 1e-9
+                and b[0] < a[2] - 1e-9
+                and a[1] < b[3] - 1e-9
+                and b[1] < a[3] - 1e-9
+            ):
+                return True
+    return False
+
+
 def _extent(document: SetupDocument, instance) -> tuple[float, float]:
     label = instance.part.rsplit("/", 1)[-1]
-    w, h = body_size(instance.id, label, document.ports(instance.id))
+    w, h = body_size(instance.id, label, document.ports(instance.id), _kind(document, instance))
     w, h = w / CELL, h / CELL
     if round(instance.rotation) % 180 == 90:
         w, h = h, w
@@ -153,18 +242,33 @@ def plan_layout(
         best, best_cuts, best_zoom = single, (), single_zoom
     positions, width, height, first_cy = best
     ox = positions[layers[0][0]][0]
-    snapped = {m: [_snap(p[0] - ox), _snap(p[1] - first_cy)] for m, p in positions.items()}
+    oy = _snap(first_cy)
+    snapped = {m: [_snap(p[0] - ox), _snap(p[1] - oy)] for m, p in positions.items()}
     rotations: dict[str, float] = {}
     bands = len(best_cuts) + 1
-    if bands > 1:
-        bounds = [0, *best_cuts, n]
-        for r in range(bands):
-            want_left = r % 2 == 1
-            for i in range(bounds[r], bounds[r + 1]):
-                for m in layers[i]:
-                    rotation = by_id[m].rotation
-                    if (round(rotation) % 360 == 180) != want_left:
-                        rotations[m] = (rotation + 180.0) % 360.0
+    bounds = [0, *best_cuts, n]
+    for r in range(bands):
+        want_left = r % 2 == 1
+        for i in range(bounds[r], bounds[r + 1]):
+            for m in layers[i]:
+                rotation = by_id[m].rotation
+                if bands > 1 and (round(rotation) % 360 == 180) != want_left:
+                    rotations[m] = (rotation + 180.0) % 360.0
+    for r in range(bands):
+        band = layers[bounds[r] : bounds[r + 1]]
+        before = {m: list(snapped[m]) for layer in band for m in layer}
+        _align(band, snapped, sizes, document, by_id, rotations)
+        top = min(p[1] - sizes[m][1] / 2 for m, p in before.items())
+        rise = top - min(snapped[m][1] - sizes[m][1] / 2 for m in before)
+        if rise > 0:
+            for m in before:
+                snapped[m][1] += math.ceil(rise * 2.0) / 2.0
+        span = max(p[1] + sizes[m][1] / 2 for m, p in snapped.items()) - min(
+            p[1] - sizes[m][1] / 2 for m, p in snapped.items()
+        )
+        if _zoom(width, span, viewport) < best_zoom * 0.97 or _collides(before, snapped, sizes):
+            for m, p in before.items():
+                snapped[m] = p
     return LayoutPlan(snapped, rotations, bands, width, height)
 
 

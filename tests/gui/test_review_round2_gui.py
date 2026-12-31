@@ -373,7 +373,7 @@ def test_sweep_tab_scans_photon_number_observables(window, qtbot):
     s.run()
     qtbot.waitUntil(lambda: s.result is not None and not s.runner.busy, timeout=WAIT)
     assert "fock:P(spad_1=1,spad_2=1)" in s.result.data
-    s.metric.setCurrentText("fock:P(spad_1=1,spad_2=1)")
+    s.metric_box.setCurrentText("fock:P(spad_1=1,spad_2=1)")
     window.results.fock.duration.setValue(5.0)
     assert "outdated" in s.status.text()
 

@@ -185,12 +185,17 @@ def render_thumbnail(
     pixmap = QPixmap(int(size.width() * ratio), int(size.height() * ratio))
     pixmap.setDevicePixelRatio(ratio)
     pixmap.fill(Qt.GlobalColor.transparent)
-    background = QColor(t["window"])
+    background = QColor(t["canvas"])
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(background)
     painter.drawRoundedRect(QRectF(0, 0, size.width(), size.height()), 6, 6)
+    dots = QColor(t["grid"])
+    painter.setPen(QPen(dots, 1.2))
+    for gx in range(12, int(size.width()), 16):
+        for gy in range(12, int(size.height()), 16):
+            painter.drawPoint(QPointF(gx, gy))
     if not setup.instances:
         painter.end()
         return pixmap
@@ -213,23 +218,24 @@ def render_thumbnail(
     def point(x: float, y: float) -> QPointF:
         return QPointF(off_x + x * scale, off_y + y * scale)
 
-    beam = QColor(t["accent"])
-    fiber = QColor(t["focus"])
-    cable = QColor(t["text_muted"])
+    beam = QColor(t["text_muted"])
     for link in setup.links:
         src = boxes.get(link.src.split(".")[0])
         dst = boxes.get(link.dst.split(".")[0])
         if src is None or dst is None:
             continue
-        color = {"fiber": fiber, "cable": cable}.get(link.kind, beam)
-        pen = QPen(color, 1.0 if link.kind == "cable" else 1.4)
+        pen = QPen(beam, {"fiber": 2.2, "cable": 1.0}.get(link.kind, 1.2))
         if link.kind == "cable":
             pen.setStyle(Qt.PenStyle.CustomDashLine)
             pen.setDashPattern([3.0, 2.5])
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         a, b = point(*src[0].position), point(*dst[0].position)
-        painter.drawPath(_link_path(a, b, link.kind == "fiber"))
+        path = _link_path(a, b, False)
+        painter.drawPath(path)
+        if link.kind == "fiber":
+            painter.setPen(QPen(background, 0.8))
+            painter.drawPath(path)
     ink = QColor(t["text"])
     for instance, rect in boxes.values():
         side = min(40.0, max(18.0, min(rect.width(), rect.height()) * scale * 2.0))
@@ -242,6 +248,8 @@ def render_thumbnail(
         painter.save()
         painter.translate(center)
         painter.rotate(instance.rotation)
+        if instance.flipped:
+            painter.scale(-1.0, 1.0)
         painter.translate(-center)
         paint_icon(
             painter,
@@ -610,7 +618,7 @@ class StartScreen(QWidget):
         heading = self._heading("Templates", main)
         heading.setIndent(0)
         self.template_count = QLabel(main)
-        self.template_count.setObjectName("muted")
+        self.template_count.setObjectName("count")
         self.search = QLineEdit(main)
         self.search.setPlaceholderText("Filter templates")
         self.search.setClearButtonEnabled(True)
@@ -773,11 +781,14 @@ def start_style(t: dict[str, str]) -> str:
 StartScreen {{ background: {t["window"]}; }}
 QLabel {{ color: {t["text"]}; background: transparent; }}
 QLabel#display {{ font-size: {theme.TYPE["display"]}px; font-weight: 600; }}
-QLabel#heading {{ font-size: {theme.TYPE["title"]}px; font-weight: 600; }}
+QLabel#heading {{ color: {t["text_muted"]}; font-size: {theme.TYPE["section"]}px;
+  font-weight: {theme.WEIGHT["section"]}; }}
 QLabel#muted {{ color: {t["text_muted"]}; font-size: {theme.TYPE["body"]}px; }}
+QLabel#count {{ color: {t["text_muted"]}; font-size: {theme.TYPE["caption"]}px; }}
 QLabel#taskLabel {{ font-size: {theme.TYPE["label"]}px; font-weight: 600; }}
 QLabel#cardTitle {{ font-size: 14px; font-weight: 600; }}
-QLabel#tags {{ color: {t["accent"]}; font-size: {theme.TYPE["caption"]}px; font-weight: 600; }}
+QLabel#tags {{ color: {t["text_muted"]}; font-size: {theme.TYPE["caption"]}px;
+  font-weight: 600; }}
 QScrollArea#templates, QScrollArea#side, QWidget#holder {{ background: transparent; }}
 QFrame#card {{ background: {t["surface"]}; border: 1px solid {t["border"]};
   border-radius: {theme.RADIUS_CARD}px; padding: 1px; }}
@@ -789,6 +800,6 @@ QListWidget#recent {{ background: transparent; border: 2px solid transparent; pa
   outline: 0; }}
 QListWidget#recent:focus {{ border: 2px solid {t["focus"]}; border-radius: {theme.RADIUS}px; }}
 QListWidget#recent::item {{ border-radius: {theme.RADIUS}px; }}
-QListWidget#recent::item:hover {{ background: {t["sunken"]}; }}
-QListWidget#recent::item:selected {{ background: {t["accent_soft"]}; }}
+QListWidget#recent::item:hover {{ background: {t["hover"]}; }}
+QListWidget#recent::item:selected {{ background: {t["accent_soft"]}; color: {t["text"]}; }}
 """

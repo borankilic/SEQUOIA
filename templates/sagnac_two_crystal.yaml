@@ -20,40 +20,40 @@ instances:
   - {id: pump, part: sources/laser_405_cw, position: [0, 0], settings: {power: 10 mW}}
   - {id: pump_lens, part: freespace/lens_pcx_f150mm, position: [4, 0]}
   - {id: hwp_pump, part: polarization/hwp_405_zero_order, position: [8, 0], settings: {angle: 22.5 deg}}
-  - {id: pbs_pump, part: polarization/pbs_ideal, position: [12, 0]}
+  - {id: pbs_pump, part: polarization/pbs_ideal, position: [12, 0], flipped: true, rotation: 180}
   - id: crystal_1
     part: nonlinear/ppktp_type2_10mm
     position: [20, 0]
     overrides: {length: 30 mm}
-  - {id: hwp_pump_2, part: polarization/hwp_405_zero_order, position: [12, 5], rotation: 90, settings: {angle: 45 deg}}
+  - {id: hwp_pump_2, part: polarization/hwp_405_zero_order, position: [12, -5], rotation: 90, settings: {angle: 45 deg}}
   - id: crystal_2
     part: nonlinear/ppktp_type2_10mm
-    position: [12, 11]
+    position: [12, -10]
     rotation: 90
     overrides: {length: 30 mm}
-  - {id: hwp_swap, part: polarization/hwp_810, position: [12, 17], rotation: 90, settings: {angle: 45 deg}}
-  - {id: pbs_center, part: polarization/pbs_ideal, position: [28, 17]}
-  - {id: lens_a, part: freespace/lens_f200mm, position: [33, 17]}
-  - {id: lp_a, part: filters/lp_650_pumpblock, position: [37, 17]}
-  - {id: bp_a, part: filters/bp_810_3nm, position: [41, 17]}
-  - {id: hwp_a, part: polarization/hwp_810, position: [45, 17], settings: {angle: 0 deg}}
-  - {id: qwp_a, part: polarization/qwp_810, position: [49, 17], settings: {angle: 0 deg}}
-  - {id: pbs_a, part: polarization/pbs_ideal, position: [53, 17]}
-  - {id: lens_b, part: freespace/lens_f200mm, position: [28, 22], rotation: 90}
-  - {id: lp_b, part: filters/lp_650_pumpblock, position: [28, 26], rotation: 90}
-  - {id: bp_b, part: filters/bp_810_3nm, position: [28, 30], rotation: 90}
-  - {id: hwp_b, part: polarization/hwp_810, position: [28, 34], rotation: 90, settings: {angle: 11.25 deg}}
-  - {id: qwp_b, part: polarization/qwp_810, position: [28, 38], rotation: 90, settings: {angle: 0 deg}}
-  - {id: pbs_b, part: polarization/pbs_ideal, position: [28, 42], rotation: 90}
-  - {id: cpl_at, part: fiber/coupler_f11mm_810, position: [58, 17]}
-  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [53, 12], rotation: -90}
-  - {id: cpl_bt, part: fiber/coupler_f11mm_810, position: [28, 47], rotation: 90}
-  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [33, 42]}
-  - {id: det_at, part: detectors/snspd_generic, position: [64, 17]}
-  - {id: det_ar, part: detectors/snspd_generic, position: [58, 12]}
-  - {id: det_bt, part: detectors/snspd_generic, position: [28, 52]}
-  - {id: det_br, part: detectors/snspd_generic, position: [38, 42]}
-  - {id: tagger, part: electronics/tagger_generic_4ch, position: [70, 30]}
+  - {id: hwp_swap, part: polarization/hwp_810, position: [17, -12], settings: {angle: 45 deg}}
+  - {id: pbs_center, part: polarization/pbs_ideal, position: [26, 0]}
+  - {id: lens_a, part: freespace/lens_f200mm, position: [30, 0]}
+  - {id: lp_a, part: filters/lp_650_pumpblock, position: [34, 0]}
+  - {id: bp_a, part: filters/bp_810_3nm, position: [38, 0]}
+  - {id: hwp_a, part: polarization/hwp_810, position: [42, 0], settings: {angle: 0 deg}}
+  - {id: qwp_a, part: polarization/qwp_810, position: [46, 0], settings: {angle: 0 deg}}
+  - {id: pbs_a, part: polarization/pbs_ideal, position: [50, 0]}
+  - {id: lens_b, part: freespace/lens_f200mm, position: [26, 5], rotation: 270}
+  - {id: lp_b, part: filters/lp_650_pumpblock, position: [26, 9], rotation: 270}
+  - {id: bp_b, part: filters/bp_810_3nm, position: [26, 13], rotation: 270}
+  - {id: hwp_b, part: polarization/hwp_810, position: [26, 17], rotation: 270, settings: {angle: 11.25 deg}}
+  - {id: qwp_b, part: polarization/qwp_810, position: [26, 21], rotation: 270, settings: {angle: 0 deg}}
+  - {id: pbs_b, part: polarization/pbs_ideal, position: [26, 25], flipped: true, rotation: 90}
+  - {id: cpl_at, part: fiber/coupler_f11mm_810, position: [55, 0]}
+  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [50, 5], rotation: 270}
+  - {id: cpl_bt, part: fiber/coupler_f11mm_810, position: [26, 30], rotation: 270}
+  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [31, 25]}
+  - {id: det_at, part: detectors/snspd_generic, position: [61, 0]}
+  - {id: det_ar, part: detectors/snspd_generic, position: [55, 7]}
+  - {id: det_bt, part: detectors/snspd_generic, position: [31, 32]}
+  - {id: det_br, part: detectors/snspd_generic, position: [36, 25]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [67, 12]}
 links:
   - {id: p0, kind: free_space, from: pump.out, to: pump_lens.in, length: 100 mm}
   - {id: p1, kind: free_space, from: pump_lens.out, to: hwp_pump.in, length: 30 mm}

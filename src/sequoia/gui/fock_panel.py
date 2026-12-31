@@ -4,14 +4,12 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
-    QHBoxLayout,
     QLabel,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QSizePolicy,
     QSpinBox,
-    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -40,7 +38,7 @@ from sequoia.fock.run import (
     run_editor_experiment,
     run_setup_request,
 )
-from sequoia.gui.fock_common import BAR_LIMIT, parse_filter
+from sequoia.gui.fock_common import BAR_LIMIT, AdaptiveSplitter, FlowLayout, parse_filter
 from sequoia.gui.fock_editor import (
     DETECTOR_CHOICES,
     ELEMENT_TYPES,
@@ -211,8 +209,7 @@ class FockTab(RunGuard, QWidget):
         ):
             setattr(self, name, getattr(self.setup_view, name))
 
-        row_a = QHBoxLayout()
-        row_a.setContentsMargins(6, 4, 6, 0)
+        row_a = FlowLayout(margins=(6, 4, 6, 0))
         for w in (
             self.mode_box,
             self.import_setup_button,
@@ -222,13 +219,12 @@ class FockTab(RunGuard, QWidget):
             self.open_button,
             self.save_button,
             self.import_button,
+            self.run_button,
+            self.cancel_button,
+            self.progress,
         ):
-            row_a.addWidget(w)
-        row_a.addStretch(1)
-        for w in (self.progress, self.cancel_button, self.run_button):
-            row_a.addWidget(w)
-        row_b = QHBoxLayout()
-        row_b.setContentsMargins(6, 0, 6, 0)
+            row_a.add(w)
+        row_b = FlowLayout(margins=(6, 0, 6, 0))
         for w in (
             self.detector_mode,
             self.duration,
@@ -236,9 +232,9 @@ class FockTab(RunGuard, QWidget):
             self.backend,
             self.shots,
             self.seed,
+            self.status,
         ):
-            row_b.addWidget(w)
-        row_b.addWidget(self.status, 1)
+            row_b.add(w)
         self.detector_mode.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         for w, sample in (
             (self.duration, "Duration 99999.000000 s"),
@@ -247,11 +243,9 @@ class FockTab(RunGuard, QWidget):
             (self.seed, "Seed 2147483647"),
         ):
             w.setFixedWidth(w.fontMetrics().horizontalAdvance(sample) + 48)
-        row_c = QHBoxLayout()
-        row_c.setContentsMargins(6, 0, 6, 4)
-        row_c.addWidget(self.estimate_label, 1)
+        self.estimate_label.setContentsMargins(6, 0, 6, 4)
 
-        editor_page = QSplitter()
+        editor_page = AdaptiveSplitter()
         editor_page.addWidget(self.editor)
         editor_page.addWidget(self.editor_results)
         editor_page.setStretchFactor(0, 1)
@@ -263,7 +257,7 @@ class FockTab(RunGuard, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(row_a)
         layout.addLayout(row_b)
-        layout.addLayout(row_c)
+        layout.addWidget(self.estimate_label)
         layout.addWidget(self.stack, 1)
 
         self.inventory_button.toggled.connect(self.info_tabs.setVisible)
@@ -291,6 +285,9 @@ class FockTab(RunGuard, QWidget):
         self._saved_key = self.editor_key()
         self.mode_box.setCurrentIndex(0 if provider is not None else 1)
         self._mode_changed()
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     @property
     def setup_mode(self) -> bool:

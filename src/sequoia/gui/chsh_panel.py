@@ -3,8 +3,6 @@ import math
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
-    QGridLayout,
-    QHBoxLayout,
     QLabel,
     QPushButton,
     QSpinBox,
@@ -17,6 +15,7 @@ from sequoia.analysis.metrics import correlation_from_rates
 from sequoia.analysis.planning import PlanningError, format_plan, plan_chsh
 from sequoia.analysis.sweep import candidate_targets
 from sequoia.gui.analysis_tabs import save_text
+from sequoia.gui.fock_common import FlowLayout
 from sequoia.gui.jobs import JobRunner
 from sequoia.gui.results import _fill, _make_table, _NumItem, plain
 from sequoia.gui.runguard import RunGuard, RunRecords
@@ -103,27 +102,18 @@ class ChshTab(RunGuard, RunRecords, QWidget):
         self.plan_label.setWordWrap(True)
         self.plan_button.clicked.connect(self.plan)
 
-        grid = QGridLayout()
-        grid.setContentsMargins(6, 4, 6, 4)
-        grid.addWidget(QLabel("Arm a analyser parameter"), 0, 0)
-        grid.addWidget(self.target_a, 0, 1)
-        grid.addWidget(QLabel("a"), 0, 2)
-        grid.addWidget(self.settings[0][0], 0, 3)
-        grid.addWidget(QLabel("a'"), 0, 4)
-        grid.addWidget(self.settings[0][1], 0, 5)
-        grid.addWidget(QLabel("Arm b analyser parameter"), 1, 0)
-        grid.addWidget(self.target_b, 1, 1)
-        grid.addWidget(QLabel("b"), 1, 2)
-        grid.addWidget(self.settings[1][0], 1, 3)
-        grid.addWidget(QLabel("b'"), 1, 4)
-        grid.addWidget(self.settings[1][1], 1, 5)
-        mapping = QHBoxLayout()
-        mapping.addWidget(QLabel("Coincidence analyses"))
-        for label, combo in zip(OUTCOME_LABELS, self.outcomes, strict=True):
-            mapping.addWidget(QLabel(label))
-            mapping.addWidget(combo)
-        mapping.addStretch(1)
-        actions = QHBoxLayout()
+        arms = []
+        for arm, (name, target) in enumerate((("a", self.target_a), ("b", self.target_b))):
+            row = FlowLayout(margins=(6, 4 if arm == 0 else 0, 6, 0))
+            row.add(QLabel(f"Arm {name} analyser parameter"), target)
+            row.add(QLabel(name), self.settings[arm][0], QLabel(f"{name}'"), self.settings[arm][1])
+            arms.append(row)
+        mapping = FlowLayout(margins=(6, 0, 6, 0))
+        mapping.add(QLabel("Coincidence analyses"))
+        pairs = [(QLabel(t), c) for t, c in zip(OUTCOME_LABELS, self.outcomes, strict=True)]
+        mapping.add(*pairs[0], *pairs[1])
+        mapping.add(*pairs[2], *pairs[3])
+        actions = FlowLayout(margins=(6, 0, 6, 0))
         for w in (
             self.quantity,
             self.time,
@@ -131,13 +121,13 @@ class ChshTab(RunGuard, RunRecords, QWidget):
             self.run_button,
             self.export_button,
             *self.run_buttons(),
+            self.status,
         ):
-            actions.addWidget(w)
-        actions.addWidget(self.status, 1)
-        plan = QHBoxLayout()
-        for w in (QLabel("Plan acquisition:"), self.plan_target, self.plan_value, self.plan_button):
-            plan.addWidget(w)
-        plan.addWidget(self.plan_label, 1)
+            actions.add(w)
+        plan = FlowLayout(margins=(6, 0, 6, 4))
+        plan.add(QLabel("Plan acquisition:"), self.plan_target)
+        for w in (self.plan_value, self.plan_button, self.plan_label):
+            plan.add(w)
         explain = QLabel(
             "Settings are the values of the chosen analyser parameters, not analysis angles: a "
             "half-wave plate at h before a PBS analyses linear polarization at 2h. '+' is the "
@@ -146,9 +136,14 @@ class ChshTab(RunGuard, RunRecords, QWidget):
         )
         explain.setWordWrap(True)
         explain.setStyleSheet("color: palette(placeholder-text);")
+        explain.setContentsMargins(6, 0, 6, 0)
+        self.summary.setContentsMargins(6, 0, 6, 0)
+        self.table.setMinimumHeight(120)
+        self.table.resizeColumnsToContents()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(grid)
+        for row in arms:
+            layout.addLayout(row)
         layout.addLayout(mapping)
         layout.addLayout(actions)
         layout.addWidget(explain)
@@ -166,6 +161,9 @@ class ChshTab(RunGuard, RunRecords, QWidget):
             combo.currentIndexChanged.connect(self.refresh_stale)
         for spin in (*self.settings[0], *self.settings[1], self.time, self.sidebands):
             spin.valueChanged.connect(self.refresh_stale)
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     def config_key(self):
         return (

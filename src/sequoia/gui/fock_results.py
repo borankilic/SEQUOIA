@@ -2,15 +2,17 @@ import math
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QScrollArea,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -27,6 +29,7 @@ from sequoia.fock.from_setup import SetupResult
 from sequoia.fock.run import SetupViews, ranked, setup_views
 from sequoia.gui.fock_common import (
     BAR_LIMIT,
+    FlowLayout,
     ResultTable,
     draw_bars,
     num,
@@ -194,6 +197,7 @@ class SetupResultsView(QWidget):
         states_page = QWidget()
         sl = QVBoxLayout(states_page)
         sl.setContentsMargins(0, 0, 0, 0)
+        self.state_filter.setMinimumWidth(220)
         srow = QHBoxLayout()
         srow.addWidget(QLabel("Condition"))
         srow.addWidget(self.state_filter, 1)
@@ -201,14 +205,14 @@ class SetupResultsView(QWidget):
         sl.addWidget(self.state_summary)
         sl.addWidget(self.states_table, 1)
         clicks_page = QSplitter(Qt.Orientation.Vertical)
+        clicks_page.setChildrenCollapsible(False)
         clicks_page.addWidget(self.detector_table)
         clicks_page.addWidget(self.clicks_table)
         cond_page = QWidget()
         cl = QVBoxLayout(cond_page)
         cl.setContentsMargins(0, 0, 0, 0)
-        nrow = QHBoxLayout()
-        nrow.addWidget(QLabel("Measurement condition"))
-        nrow.addWidget(self.named_condition, 1)
+        nrow = FlowLayout(margins=(0, 0, 0, 0))
+        nrow.add(QLabel("Measurement condition"), self.named_condition)
         cl.addLayout(nrow)
         cl.addWidget(self.named_summary)
         cl.addWidget(self.cond_table)
@@ -225,11 +229,21 @@ class SetupResultsView(QWidget):
         pl.addWidget(self.setup_normalized)
         pl.addWidget(self.setup_plot, 2)
         pl.addWidget(self.pair_plot, 1)
+        self.setup_plot.setMinimumSize(240, 180)
+        self.pair_plot.setMinimumSize(240, 150)
+        for table in (*self.tables, self.cond_table):
+            table.setMinimumHeight(110)
+        self.samples_note.setWordWrap(True)
         self.result_tabs = QTabWidget()
         self.result_tabs.addTab(states_page, "Output states")
         self.result_tabs.addTab(clicks_page, "Detector clicks")
         self.result_tabs.addTab(self.marginals_table, "Marginals")
-        self.result_tabs.addTab(cond_page, "Conditional")
+        cond_scroll = QScrollArea()
+        cond_scroll.setWidgetResizable(True)
+        cond_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        cond_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        cond_scroll.setWidget(cond_page)
+        self.result_tabs.addTab(cond_scroll, "Conditional")
         self.result_tabs.addTab(samples_page, "Samples")
         self.result_tabs.addTab(plot_page, "Plot")
         self.result_tabs.addTab(self.notes_view, "Notes")
@@ -241,6 +255,18 @@ class SetupResultsView(QWidget):
         self.state_filter.textChanged.connect(self.show_states)
         self.setup_normalized.toggled.connect(self.show_states)
         self.named_condition.currentIndexChanged.connect(self.fill_conditional)
+        self.result_tabs.currentChanged.connect(lambda _i: self.updateGeometry())
+
+    def minimumSizeHint(self) -> QSize:
+        size = super().minimumSizeHint()
+        need = self.layout().totalMinimumHeightForWidth(self.width()) if self.width() > 0 else 0
+        size.setHeight(max(size.height(), need))
+        return size
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if event.oldSize().width() != event.size().width():
+            self.updateGeometry()
 
     @property
     def tables(self) -> tuple[ResultTable, ...]:
@@ -590,16 +616,22 @@ class EditorResultsView(QWidget):
         self.bars: pg.BarGraphItem | None = None
         self.normalized = QCheckBox("show conditional distribution")
         self.normalized.setChecked(False)
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("Condition"))
-        filter_row.addWidget(self.filter_edit, 1)
-        filter_row.addWidget(self.normalized)
+        self.success_label.setWordWrap(True)
+        self.filter_edit.setMinimumWidth(
+            self.filter_edit.fontMetrics().horizontalAdvance(self.filter_edit.placeholderText())
+            + 40
+        )
+        filter_row = FlowLayout(margins=(0, 0, 0, 0))
+        filter_row.add(QLabel("Condition"), self.filter_edit)
+        for w in (self.normalized, self.success_label, self.message_label):
+            filter_row.add(w)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(filter_row)
-        layout.addWidget(self.success_label)
-        layout.addWidget(self.message_label)
+        self.results_table.setMinimumHeight(120)
+        self.plot.setMinimumSize(240, 180)
         splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setChildrenCollapsible(False)
         splitter.addWidget(self.results_table)
         splitter.addWidget(self.plot)
         layout.addWidget(splitter, 1)

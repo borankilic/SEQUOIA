@@ -1,15 +1,17 @@
 import math
 
-from PySide6.QtCore import QEvent, QLineF, QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsView, QToolButton
 
+from sequoia.gui import theme
 from sequoia.gui.canvas.items import CELL
 from sequoia.gui.canvas.scene import CanvasScene
 
 PART_MIME = "application/x-sequoia-part"
 MIN_ZOOM, MAX_ZOOM = 0.1, 4.0
-MAX_GRID_LINES = 300
+MAX_GRID_DOTS = 40000
+DOT_FADE_PX = (10.0, 22.0)
 
 
 class CanvasView(QGraphicsView):
@@ -79,14 +81,24 @@ class CanvasView(QGraphicsView):
             button.setText(text)
             button.setToolTip(tip)
             button.setAutoRaise(False)
-            button.setFixedSize(30, 30)
-            button.setStyleSheet(
-                "QToolButton{background:rgba(255,255,255,0.92);color:#27303a;"
-                "border:1px solid #c5ccd3;border-radius:6px;font-size:16px;}"
-                "QToolButton:hover{background:#ffffff;border-color:#2f6fed;}"
-            )
+            button.setFixedSize(28, 28)
+            button.setAccessibleName(tip)
             button.clicked.connect(slot)
             self.overlay.append(button)
+        self._style_overlay()
+
+    def _style_overlay(self) -> None:
+        t = theme.current()
+        sheet = (
+            f"QToolButton{{background:{t['raised']};color:{t['text_muted']};"
+            f"border:1px solid {t['border']};border-radius:6px;font-size:15px;padding:0px;}}"
+            f"QToolButton:hover{{background:{t['hover']};color:{t['text']};}}"
+            f"QToolButton:pressed{{background:{t['pressed']};}}"
+            f"QToolButton:focus{{border:2px solid {t['focus']};}}"
+        )
+        for button in self.overlay:
+            if button.styleSheet() != sheet:
+                button.setStyleSheet(sheet)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -146,36 +158,32 @@ class CanvasView(QGraphicsView):
         return c.x() / CELL, c.y() / CELL
 
     def drawBackground(self, painter: QPainter, rect) -> None:
-        base = self.palette().base().color()
-        painter.fillRect(rect, base)
-        dark = base.lightness() < 128
-        minor = QColor(255, 255, 255, 18) if dark else QColor(0, 0, 0, 20)
-        major = QColor(255, 255, 255, 40) if dark else QColor(0, 0, 0, 45)
+        t = theme.current()
+        painter.fillRect(rect, QColor(t["canvas"]))
+        if t["mode"] != self.property("theme_mode"):
+            self.setProperty("theme_mode", t["mode"])
+            self._style_overlay()
         if not all(map(math.isfinite, (rect.left(), rect.right(), rect.top(), rect.bottom()))):
             return
-        left, right = int(rect.left() // CELL) - 1, int(rect.right() // CELL) + 1
-        top, bottom = int(rect.top() // CELL) - 1, int(rect.bottom() // CELL) + 1
-        span = max(right - left, bottom - top)
-        step = 1
-        while span // step > MAX_GRID_LINES:
-            step *= 5
-        draw_minor = step == 1 and self.zoom_level * CELL >= 8
-        minor_lines, major_lines = [], []
-        for i in range(left - left % step, right + 1, step):
-            line = QLineF(i * CELL, rect.top(), i * CELL, rect.bottom())
-            (major_lines if i % 5 == 0 else minor_lines).append(line)
-        for j in range(top - top % step, bottom + 1, step):
-            line = QLineF(rect.left(), j * CELL, rect.right(), j * CELL)
-            (major_lines if j % 5 == 0 else minor_lines).append(line)
-        if draw_minor:
-            pen = QPen(minor, 1)
-            pen.setCosmetic(True)
-            painter.setPen(pen)
-            painter.drawLines(minor_lines)
-        pen = QPen(major, 1)
+        spacing = self.zoom_level * CELL
+        lo, hi = DOT_FADE_PX
+        if spacing < lo:
+            return
+        left, right = math.floor(rect.left() / CELL), math.ceil(rect.right() / CELL)
+        top, bottom = math.floor(rect.top() / CELL), math.ceil(rect.bottom() / CELL)
+        if (right - left + 1) * (bottom - top + 1) > MAX_GRID_DOTS:
+            return
+        dot = QColor(t["grid"])
+        dot.setAlphaF(min(1.0, (spacing - lo) / (hi - lo)))
+        pen = QPen(dot, 2.0 if spacing >= 30 else 1.5)
         pen.setCosmetic(True)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setPen(pen)
-        painter.drawLines(major_lines)
+        cols, rows = range(left, right + 1), range(top, bottom + 1)
+        painter.drawPoints([QPointF(i * CELL, j * CELL) for i in cols for j in rows])
+        painter.restore()
 
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key_Space and not event.isAutoRepeat():

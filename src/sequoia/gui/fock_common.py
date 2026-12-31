@@ -4,16 +4,20 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QIntValidator, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QHBoxLayout,
+    QLayout,
     QLineEdit,
     QMenu,
+    QSplitter,
     QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
+    QWidget,
 )
 
 from sequoia.fock.analysis import format_state
@@ -24,6 +28,138 @@ ROWS_SHOWN = 500
 MAX_COLUMN = 240
 _COND = re.compile(r"^\s*(\d+)\s*(==|=|!=|>=|<=|>|<)\s*(\d+)\s*$")
 _NAMED = re.compile(r"^\s*([A-Za-z_][\w.]*)\s*(==|=|!=|>=|<=|>|<)\s*(\d+)\s*$")
+
+
+class FlowLayout(QLayout):
+    def __init__(self, parent: QWidget | None = None, margins=(6, 4, 6, 4), spacing=(8, 4)) -> None:
+        super().__init__(parent)
+        self._items = []
+        self._h, self._v = spacing
+        self._hfw: tuple[int, int] | None = None
+        self.setContentsMargins(*margins)
+
+    def add(self, *widgets: QWidget) -> QWidget:
+        if len(widgets) == 1:
+            self.addWidget(widgets[0])
+            return widgets[0]
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        for w in widgets:
+            row.addWidget(w)
+        self.addWidget(box)
+        return box
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self) -> Qt.Orientation:
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        if self._hfw is None or self._hfw[0] != width:
+            self._hfw = (width, self._place(QRect(0, 0, width, 0), False))
+        return self._hfw[1]
+
+    def invalidate(self) -> None:
+        self._hfw = None
+        super().invalidate()
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._place(rect, True)
+
+    def _shown(self):
+        return [i for i in self._items if not i.isEmpty()]
+
+    def sizeHint(self) -> QSize:
+        m = self.contentsMargins()
+        items = self._shown()
+        w = sum(i.sizeHint().width() for i in items) + self._h * max(len(items) - 1, 0)
+        h = max((i.sizeHint().height() for i in items), default=0)
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    def minimumSize(self) -> QSize:
+        m = self.contentsMargins()
+        size = QSize(0, 0)
+        for i in self._shown():
+            size = size.expandedTo(i.minimumSize())
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _place(self, rect: QRect, apply: bool) -> int:
+        m = self.contentsMargins()
+        left, top = rect.x() + m.left(), rect.y() + m.top()
+        width = max(rect.width() - m.left() - m.right(), 1)
+        rows, row, x = [], [], 0
+        for item in self._shown():
+            hint, low = item.sizeHint(), item.minimumSize()
+            w = max(min(hint.width(), width), low.width())
+            if row and x + self._h + w > width:
+                rows.append(row)
+                row, x = [], 0
+            if item.hasHeightForWidth():
+                w = max(width - x - (self._h if row else 0), low.width())
+            x += (self._h if row else 0) + w
+            h = item.heightForWidth(w) if item.hasHeightForWidth() else hint.height()
+            row.append((item, w, max(h, low.height())))
+        if row:
+            rows.append(row)
+        y = top
+        for row in rows:
+            height = max(h for _, _, h in row)
+            if apply:
+                x = left
+                for item, w, h in row:
+                    item.setGeometry(QRect(x, y + (height - h) // 2, w, h))
+                    x += w + self._h
+            y += height + self._v
+        if rows:
+            y -= self._v
+        return y - rect.y() + m.bottom()
+
+
+class AdaptiveSplitter(QSplitter):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setChildrenCollapsible(False)
+
+    def _widths(self) -> list[int]:
+        return [
+            max(self.widget(i).minimumSizeHint().width(), self.widget(i).minimumWidth())
+            for i in range(self.count())
+            if not self.widget(i).isHidden()
+        ]
+
+    def _side_by_side_width(self) -> int:
+        widths = self._widths()
+        return sum(widths) + self.handleWidth() * max(len(widths) - 1, 0)
+
+    def minimumSizeHint(self) -> QSize:
+        size = super().minimumSizeHint()
+        if self.orientation() == Qt.Orientation.Horizontal:
+            size.setWidth(max(self._widths(), default=0))
+        return size
+
+    def resizeEvent(self, event) -> None:
+        wide = event.size().width() >= self._side_by_side_width()
+        orientation = Qt.Orientation.Horizontal if wide else Qt.Orientation.Vertical
+        if orientation != self.orientation():
+            self.setOrientation(orientation)
+            self.updateGeometry()
+        super().resizeEvent(event)
 
 
 def parse_ints(text: str, what: str) -> tuple[int, ...]:

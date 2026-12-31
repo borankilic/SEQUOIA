@@ -900,7 +900,7 @@ class HistogramTab(QWidget):
         name = self.combo.currentText()
         if self.outcome is None or self.outcome.rates is None or not name:
             self.curve.setData([0, 1], [0])
-            self.note.setText("add a 'g2' or 'histogram' analysis to see one")
+            self.note.setText("add a g² correlation or histogram analysis to see one")
             return
         a = self.outcome.rates.analyses[name]
         tau = np.asarray(a["tau_s"], dtype=float) * 1e9
@@ -924,8 +924,8 @@ class BudgetTab(LinkTab):
         self.light.currentIndexChanged.connect(lambda _i: self._safe_redraw())
         self.steps = _make_table(["Element", "Kind", "In", "Out", "Transmission"])
         self.ideal = _make_table(["Part", "Type", "Metric if ideal", "Gain", "Gain / baseline"])
-        self.metric = QComboBox()
-        self.metric.setMinimumWidth(220)
+        self.metric_box = QComboBox()
+        self.metric_box.setMinimumWidth(220)
         self.compute = QPushButton("Ideal-parts budget")
         self.cancel = QPushButton("Cancel")
         self.cancel.setEnabled(False)
@@ -936,7 +936,7 @@ class BudgetTab(LinkTab):
         bar = QHBoxLayout()
         bar.setContentsMargins(6, 0, 6, 0)
         bar.addWidget(QLabel("Metric"))
-        bar.addWidget(self.metric)
+        bar.addWidget(self.metric_box)
         bar.addWidget(self.compute)
         bar.addWidget(self.cancel)
         bar.addWidget(self.progress)
@@ -963,17 +963,17 @@ class BudgetTab(LinkTab):
         self.last_budget = None
 
     def set_outcome(self, outcome) -> None:
-        previous = self.metric.currentText()
+        previous = self.metric_box.currentText()
         names = sorted(metrics_of(outcome)) if outcome is not None and outcome.classical else []
-        self.metric.clear()
-        self.metric.addItems(names)
+        self.metric_box.clear()
+        self.metric_box.addItems(names)
         if previous in names:
-            self.metric.setCurrentText(previous)
+            self.metric_box.setCurrentText(previous)
         else:
             for preferred in ("true_hz", "photocurrent_A", "coupling_efficiency", "power_W"):
                 match = next((n for n in names if n.endswith("." + preferred)), None)
                 if match:
-                    self.metric.setCurrentText(match)
+                    self.metric_box.setCurrentText(match)
                     break
         super().set_outcome(outcome)
 
@@ -1018,7 +1018,7 @@ class BudgetTab(LinkTab):
             self.note.setText(f"end-to-end {percent(steps[-1].power_out / first)}")
 
     def run_ideal(self) -> None:
-        metric = self.metric.currentText()
+        metric = self.metric_box.currentText()
         setup, library = self.provider()
         if not metric or setup is None or self.runner.busy:
             return

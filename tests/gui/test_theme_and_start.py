@@ -38,18 +38,18 @@ def screen_at(qtbot, settings, width, height):
 
 
 @pytest.mark.parametrize("tokens", [theme.LIGHT, theme.DARK], ids=["light", "dark"])
-def test_tokens_share_one_hue(tokens):
-    hues = []
-    for value in tokens.values():
-        h, s, _v, _a = QColor(value).getHsvF()
-        assert s > 0, value
-        hues.append(h * 360)
-    assert all(abs(h - theme.HUE) <= 8 for h in hues)
+def test_neutrals_are_grey_and_accents_share_one_hue(tokens):
+    for key in theme.NEUTRAL_KEYS:
+        c = QColor(tokens[key])
+        assert c.red() == c.green() == c.blue(), key
+    hues = [QColor(tokens[key]).getHsvF()[0] * 360 for key in theme.ACCENT_KEYS]
+    assert all(abs(h - theme.ACCENT_HUE) <= 8 for h in hues), hues
 
 
 def test_type_scale_has_no_thin_small_text():
-    assert min(theme.TYPE.values()) >= 12
-    assert theme.TYPE["body"] >= 13
+    assert min(theme.TYPE.values()) >= 11
+    assert theme.TYPE["body"] >= 12
+    assert set(theme.WEIGHT.values()) <= {400, 600}
     for name, size in theme.TYPE.items():
         if size < 14:
             assert theme.WEIGHT[name] >= 400

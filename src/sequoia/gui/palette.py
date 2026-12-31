@@ -2,6 +2,7 @@ from PySide6.QtCore import QByteArray, QMimeData, QSize, Qt, Signal
 from PySide6.QtWidgets import QLineEdit, QMenu, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from sequoia.components.base import CATEGORIES
+from sequoia.gui.help_text import explain_category, explain_type, tooltip_html
 from sequoia.gui.names import category_name, part_title, type_name
 from sequoia.library.store import Library, PartInfo
 
@@ -76,8 +77,14 @@ class Palette(QWidget):
             if not types:
                 continue
             top = self._group(category_name(category), category)
+            about = explain_category(category)
+            if about:
+                top.setToolTip(0, tooltip_html(category_name(category), about))
             for name in sorted(types, key=type_name):
                 node = self._group(type_name(name, long=True), f"{category}/{name}", top)
+                about = explain_type(name)
+                if about:
+                    node.setToolTip(0, tooltip_html(type_name(name, long=True), about))
                 node.setData(0, _SEARCH_ROLE, f"{type_name(name, long=True)} {name}".lower())
                 for info in sorted(types[name], key=lambda i: part_label(i).lower()):
                     self._part(info, node)
@@ -111,12 +118,14 @@ class Palette(QWidget):
         item.setFlags(
             Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled
         )
-        tip = [part_label(info), info.ref]
+        lines = []
         if info.type:
-            tip.append(f"type: {type_name(info.type, long=True)}")
-        if info.serial:
-            tip.append(f"serial: {info.serial}")
-        item.setToolTip(0, "\n".join(tip))
+            lines.append(f"{type_name(info.type, long=True)}. {explain_type(info.type) or ''}")
+        lines.append(
+            f"Library part {info.ref}" + (f", serial {info.serial}" if info.serial else "")
+        )
+        lines.append("Drag onto the canvas or double-click to add.")
+        item.setToolTip(0, tooltip_html(part_label(info), " ".join(lines)))
         if info.type:
             try:
                 from PySide6.QtGui import QIcon

@@ -18,6 +18,7 @@ from sequoia.components.base import get_component
 from sequoia.data import Length
 from sequoia.errors import SequoiaError
 from sequoia.gui.document import MAX_ABS_CELLS, SetupDocument
+from sequoia.gui.help_text import explain, explain_section, explain_type, tooltip_html
 from sequoia.gui.inspector.analyses import AnalysesEditor
 from sequoia.gui.inspector.fields import (
     MISSING,
@@ -26,6 +27,7 @@ from sequoia.gui.inspector.fields import (
     Editor,
     FieldRow,
     FieldSpec,
+    HelpGlyph,
     LiteralEditor,
     ModelForm,
     NumberEditor,
@@ -34,6 +36,7 @@ from sequoia.gui.inspector.fields import (
     analyze,
     error_message,
     make_editor,
+    section_title,
 )
 from sequoia.gui.inspector.measurement import MeasurementEditor
 from sequoia.gui.names import channel_label, humanize_id, part_title, type_name
@@ -51,17 +54,6 @@ LINK_LABELS = {
     "connector_loss_db": "Loss (dB)",
     "polarization": "Polarization transform",
     "delay": "Cable delay",
-}
-LINK_HINTS = {
-    "length": "Physical path length of the link, e.g. 100 mm or 0.5 m.",
-    "lock_to_canvas": "Use the distance between the two ports on the canvas "
-    "(one grid cell is the setup's grid cell size) instead of a typed length.",
-    "medium": "Propagation medium of the free-space path.",
-    "fiber": "Library fiber part this link is made of.",
-    "connector_loss_db": "Extra loss of this fiber link in dB (connectors, splices, bends); "
-    "0 by default. Fiber attenuation per length comes from the fiber part.",
-    "polarization": "Fixed polarization rotation of the fiber.",
-    "delay": "Signal delay of the cable, e.g. 5 ns.",
 }
 LINK_EXAMPLES = {"length": "100 mm", "delay": "5 ns"}
 _LINK_KINDS = {"free_space": "Free-space", "fiber": "Fiber", "cable": "Cable"}
@@ -210,7 +202,11 @@ class PartHeader(QWidget):
             layout.addWidget(_label(f"<b>{humanize_id(item_id)}</b>"))
             layout.addWidget(_label(title))
             what = "probe" if kind == "p" else type_name(self.part.type, long=True)
-            layout.addWidget(_label(f"{what} · {part_ref}", "muted"))
+            kind_line = _label(f"{what} · {part_ref}", "muted")
+            about = explain_type(self.part.type)
+            if about:
+                kind_line.setToolTip(tooltip_html(what, about))
+            layout.addWidget(kind_line)
             if self.part.serial:
                 layout.addWidget(_label(f"serial {self.part.serial}", "muted"))
             if self.part.description:
@@ -248,7 +244,8 @@ class InstanceForm(QWidget):
             spec,
             StrEditor(spec),
             self._rename,
-            description="The identifier used in links, probes and analyses; renaming updates them.",
+            label="Name",
+            description=explain("instance", "id"),
             track_default=False,
         )
         layout.addWidget(self.id_row)
@@ -259,15 +256,25 @@ class InstanceForm(QWidget):
             cls = get_component(part.type)
             settings_cls = cls.Settings
             if settings_cls.model_fields:
-                layout.addWidget(_label("<b>Settings</b>"))
-                self.settings_form = ModelForm(settings_cls, self._set_setting)
+                layout.addWidget(section_title("Settings", explain_section("settings")))
+                self.settings_form = ModelForm(
+                    settings_cls, self._set_setting, help_type=part.type, help_group="settings"
+                )
                 layout.addWidget(self.settings_form)
             else:
                 layout.addWidget(_label("This component has no settings.", "muted"))
             params_cls = cls.Params
             if params_cls.model_fields:
-                self.overrides_form = ModelForm(params_cls, self._set_override, override_mode=True)
-                self.overrides_group = CollapsibleGroup("Overrides", self.overrides_form)
+                self.overrides_form = ModelForm(
+                    params_cls,
+                    self._set_override,
+                    override_mode=True,
+                    help_type=part.type,
+                    help_group="params",
+                )
+                self.overrides_group = CollapsibleGroup(
+                    "Overrides", self.overrides_form, help_text=explain_section("overrides")
+                )
                 layout.addWidget(self.overrides_group)
         layout.addStretch(1)
         self.refresh()
@@ -321,6 +328,7 @@ class InstanceForm(QWidget):
                 float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS),
                 NumberEditor(float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS)),
                 commit_pos(0),
+                description=explain("instance", "x"),
                 track_default=False,
             ),
             "y": FieldRow(
@@ -328,6 +336,7 @@ class InstanceForm(QWidget):
                 float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS),
                 NumberEditor(float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS)),
                 commit_pos(1),
+                description=explain("instance", "y"),
                 track_default=False,
             ),
             "rotation": FieldRow(
@@ -335,6 +344,7 @@ class InstanceForm(QWidget):
                 float_spec(0.0, 360.0),
                 NumberEditor(float_spec(0.0, 360.0)),
                 commit_rot,
+                description=explain("instance", "rotation"),
                 track_default=False,
             ),
             "flipped": FieldRow(
@@ -342,6 +352,7 @@ class InstanceForm(QWidget):
                 FieldSpec("bool"),
                 make_editor(FieldSpec("bool")),
                 commit_flip,
+                description=explain("instance", "flipped"),
                 track_default=False,
             ),
         }
@@ -364,7 +375,7 @@ class InstanceForm(QWidget):
                 pass
 
         self.rotation_slider.valueChanged.connect(slide)
-        layout.addWidget(_label("<b>Placement</b>"))
+        layout.addWidget(section_title("Placement", explain_section("placement")))
         for name, row in rows.items():
             layout.addWidget(row)
             if name == "rotation":
@@ -406,7 +417,9 @@ class LinkForm(QWidget):
         self.link_kind = link.kind
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_label(f"<b>{_LINK_KINDS.get(link.kind, link.kind)} link</b>"))
+        layout.addWidget(
+            section_title(f"{_LINK_KINDS.get(link.kind, link.kind)} link", explain_section("link"))
+        )
         layout.addWidget(_label(f"{channel_label(link.src)} → {channel_label(link.dst)}", "muted"))
         id_spec = FieldSpec("str")
         self.id_row = FieldRow(
@@ -414,7 +427,8 @@ class LinkForm(QWidget):
             id_spec,
             StrEditor(id_spec),
             self._rename,
-            description="The identifier used by probes and diagnostics; renaming updates them.",
+            label="Name",
+            description=explain("link", "id"),
             track_default=False,
         )
         layout.addWidget(self.id_row)
@@ -428,14 +442,14 @@ class LinkForm(QWidget):
             self.medium_combo.addItem("Air (free space)", "free_space")
             self.medium_combo.addItem("Fiber (inserts launch couplers)", "fiber")
             self.medium_combo.setCurrentIndex(0 if link.kind == "free_space" else 1)
-            self.medium_combo.setToolTip(
-                "Carry the beam through air or through an optical fiber. Switching an air link "
-                "to fiber inserts a launch and a receive fiber coupler; switching back removes "
-                "them again."
-            )
+            link_tip = tooltip_html("Link type", explain("link", "link_type"))
+            self.medium_combo.setToolTip(link_tip)
             self.medium_combo.activated.connect(self._medium_chosen)
             row = QHBoxLayout()
-            row.addWidget(QLabel("Link type"))
+            type_label = QLabel("Link type")
+            type_label.setToolTip(link_tip)
+            row.addWidget(type_label)
+            row.addWidget(HelpGlyph(link_tip), 0, Qt.AlignmentFlag.AlignVCenter)
             row.addWidget(self.medium_combo, 1)
             layout.addLayout(row)
         editors: dict = {}
@@ -456,7 +470,7 @@ class LinkForm(QWidget):
             editors=editors,
             specs=specs,
             labels=LINK_LABELS,
-            descriptions=LINK_HINTS,
+            help_type="link",
             required=("length", "delay", "fiber"),
         )
         for name, text in LINK_EXAMPLES.items():
@@ -539,29 +553,43 @@ class SetupForm(QWidget):
         self.document = document
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_label("<b>Setup</b>"))
+        layout.addWidget(section_title("Setup", explain_section("setup")))
         spec = FieldSpec("str")
         self.rows: dict[str, FieldRow] = {
-            "name": FieldRow("Name", spec, make_editor(spec), self._name, track_default=False),
+            "name": FieldRow(
+                "Name",
+                spec,
+                make_editor(spec),
+                self._name,
+                description=explain("setup", "name"),
+                track_default=False,
+            ),
             "description": FieldRow(
-                "Description", spec, MultilineEditor(), self._description, track_default=False
+                "Description",
+                spec,
+                MultilineEditor(),
+                self._description,
+                description=explain("setup", "description"),
+                track_default=False,
             ),
             "grid_cell": FieldRow(
                 "Grid cell size",
                 analyze(Length),
                 make_editor(analyze(Length)),
                 self._grid,
-                description="Physical size of one canvas grid cell (used by lock-to-canvas links).",
+                description=explain("setup", "grid_cell"),
                 track_default=False,
             ),
         }
         for row in self.rows.values():
             layout.addWidget(row)
-        layout.addWidget(_label("<b>Analyses</b>"))
+        layout.addWidget(section_title("Analyses", explain_section("analyses")))
         self.analyses = AnalysesEditor(document)
         layout.addWidget(self.analyses)
         self.measurement = MeasurementEditor(document, self)
-        self.measurement_group = CollapsibleGroup("Measurement", self.measurement, self)
+        self.measurement_group = CollapsibleGroup(
+            "Measurement", self.measurement, self, help_text=explain_section("measurement")
+        )
         self.measurement_group.set_expanded(document.setup.measurement is not None)
         layout.addWidget(self.measurement_group)
         self.summary = _label("", "muted")

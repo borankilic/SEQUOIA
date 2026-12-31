@@ -15,16 +15,16 @@ instances:
   - {id: collect_lens, part: freespace/lens_f200mm, position: [17, 0]}
   - {id: lp, part: filters/lp_650_pumpblock, position: [22, 0]}
   - {id: bp, part: filters/bp_810_10nm, position: [26, 0]}
-  - {id: pbs, part: polarization/pbs_ideal, position: [30, 0]}
-  - {id: hwp_idler, part: polarization/hwp_810, position: [30, 5], settings: {angle: 0 deg}}
-  - {id: bs, part: freespace/beamsplitter_50_50, position: [40, 2]}
+  - {id: pbs, part: polarization/pbs_ideal, position: [30, 0], flipped: true, rotation: 180}
+  - {id: hwp_idler, part: polarization/hwp_810, position: [32, -5], settings: {angle: 0 deg}}
+  - {id: bs, part: freespace/beamsplitter_50_50, position: [40, 0]}
   - {id: pol_1, part: polarization/polarizer_glan_taylor, position: [44, 0], settings: {angle: 45 deg}}
   - {id: pol_2, part: polarization/polarizer_glan_taylor, position: [44, 5], settings: {angle: 45 deg}}
-  - {id: cpl_1, part: fiber/coupler_f11mm_810, position: [47, 0]}
-  - {id: cpl_2, part: fiber/coupler_f11mm_810, position: [47, 5]}
-  - {id: spad_1, part: detectors/spad_si_generic, position: [48, 0]}
-  - {id: spad_2, part: detectors/spad_si_generic, position: [48, 5]}
-  - {id: tagger, part: electronics/tagger_generic_4ch, position: [54, 2]}
+  - {id: cpl_1, part: fiber/coupler_f11mm_810, position: [48, 0]}
+  - {id: cpl_2, part: fiber/coupler_f11mm_810, position: [48, 5]}
+  - {id: spad_1, part: detectors/spad_si_generic, position: [53, 0]}
+  - {id: spad_2, part: detectors/spad_si_generic, position: [53, 5]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [59, 1.5]}
 links:
   - {id: s_pump, kind: free_space, from: pump.out, to: pump_lens.in, length: 100 mm}
   - {id: s_focus, kind: free_space, from: pump_lens.out, to: crystal.in, length: 195 mm}

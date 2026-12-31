@@ -7,8 +7,8 @@ instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: tele1, part: freespace/lens_f50mm, position: [5, 0]}
   - {id: tele2, part: freespace/lens_f100mm, position: [11, 0]}
-  - {id: m1, part: freespace/mirror_ideal, position: [17, 0], rotation: 45}
-  - {id: m2, part: freespace/mirror_ideal, position: [17, 5], rotation: 45}
+  - {id: m1, part: freespace/mirror_ideal, position: [17, 0]}
+  - {id: m2, part: freespace/mirror_ideal, position: [17, 5], flipped: true, rotation: 90}
   - {id: launch, part: fiber/coupler_f11mm, position: [22, 5]}
   - {id: recv, part: fiber/collimator_f11mm, position: [30, 5]}
   - {id: pd, part: detectors/photodiode_generic, position: [36, 5]}

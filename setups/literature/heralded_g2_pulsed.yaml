@@ -15,12 +15,12 @@ instances:
   - {id: bp, part: filters/bp_810_10nm, position: [26, 0]}
   - {id: pbs, part: polarization/pbs_ideal, position: [30, 0]}
   - {id: cpl_signal, part: fiber/coupler_f11mm_810, position: [35, 0]}
-  - {id: cpl_idler, part: fiber/coupler_f11mm_810, position: [30, 5], rotation: 90}
-  - {id: fbs, part: fiber/beamsplitter_50_50_810, position: [41, 0]}
+  - {id: cpl_idler, part: fiber/coupler_f11mm_810, position: [30, 5], rotation: 270}
+  - {id: fbs, part: fiber/beamsplitter_50_50_810, position: [41, 0.5]}
   - {id: spad_h, part: detectors/spad_si_generic, position: [36, 7]}
-  - {id: spad_a, part: detectors/spad_si_generic, position: [47, -3]}
-  - {id: spad_b, part: detectors/spad_si_generic, position: [47, 3]}
-  - {id: tagger, part: electronics/tagger_generic_4ch, position: [53, 0]}
+  - {id: spad_a, part: detectors/spad_si_generic, position: [47, -2.5]}
+  - {id: spad_b, part: detectors/spad_si_generic, position: [47, 3.5]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [53, 0.5]}
 links:
   - {id: s_pump, kind: free_space, from: pump.out, to: pump_lens.in, length: 100 mm}
   - {id: s_focus, kind: free_space, from: pump_lens.out, to: crystal.in, length: 195 mm}

@@ -24,6 +24,7 @@ from sequoia.gui.beamcard import build_link_infos
 from sequoia.gui.canvas import CanvasScene, CanvasView, plan_layout
 from sequoia.gui.canvas.items import CELL
 from sequoia.gui.document import SetupDocument
+from sequoia.gui.help_text import explain_action
 from sequoia.gui.inspector import InspectorPanel
 from sequoia.gui.library_manager import LibraryManager
 from sequoia.gui.palette import Palette
@@ -244,6 +245,17 @@ class MainWindow(QMainWindow):
         self.act_autorun = self._action(
             "Auto-run", self.set_auto_run, checkable=True, checked=self.controller.auto_run
         )
+        for key, action in list(vars(self).items()):
+            tip = explain_action(key[4:]) if key.startswith("act_") else None
+            if tip and isinstance(action, QAction):
+                action.setToolTip(tip)
+                action.setStatusTip(tip)
+        for key, menu in (
+            ("add_probe", self.menu_add_probe),
+            ("add_instance", self.menu_add_instance),
+        ):
+            menu.menuAction().setStatusTip(explain_action(key))
+            menu.setToolTip(explain_action(key))
 
     def _build_menus(self) -> None:
         bar = self.menuBar()
@@ -289,6 +301,8 @@ class MainWindow(QMainWindow):
             ("Multimode (MM)", "mmf"),
         ):
             action = QAction(label, self, checkable=True, checked=kind == "smf")
+            action.setStatusTip(explain_action(f"fiber_{kind}"))
+            action.setToolTip(explain_action(f"fiber_{kind}"))
             action.triggered.connect(lambda _c=False, k=kind: self._set_new_fiber_kind(k))
             group.addAction(action)
             fiber_menu.addAction(action)
@@ -324,6 +338,8 @@ class MainWindow(QMainWindow):
         run.addAction(self.act_montecarlo)
         run.addAction(self.act_gaussian)
         run.addAction(self.act_fock)
+        for menu in (file_menu, edit, view, run):
+            menu.setToolTipsVisible(True)
 
     def _build_status_bar(self) -> None:
         self.run_label = QLabel("")

@@ -71,7 +71,7 @@ def test_sweep_tab_runs(window, qtbot):
     sweeps.run()
     qtbot.waitUntil(lambda: sweeps.result is not None, timeout=WAIT)
     assert sweeps.result.shape == (5,)
-    sweeps.metric.setCurrentText("link:f1.coupling_efficiency")
+    sweeps.metric_box.setCurrentText("link:f1.coupling_efficiency")
     assert "link:f1.coupling_efficiency" in sweeps.result.data
     assert sweeps.result.to_csv().count("\n") == 6
 

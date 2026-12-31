@@ -98,8 +98,17 @@ def test_selection_drives_inspector(make_window):
     assert window.inspector.selection() == (None, None)
 
 
-def test_overlap_offer_and_auto_layout(make_window):
-    window = make_window(EXAMPLE)
+def overlapping_copy(tmp_path):
+    text = EXAMPLE.read_text().replace(
+        "pbs_cube_810, position: [28, 0]}", "pbs_cube_810, position: [27, 0]}"
+    )
+    path = tmp_path / EXAMPLE.name
+    path.write_text(text)
+    return path
+
+
+def test_overlap_offer_and_auto_layout(make_window, tmp_path):
+    window = make_window(overlapping_copy(tmp_path))
     assert window.overlap_bar.isVisible()
     assert not window.document.dirty
     before = [list(i.position) for i in window.document.setup.instances]

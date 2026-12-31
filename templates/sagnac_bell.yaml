@@ -29,21 +29,21 @@ instances:
   - {id: bp_a, part: filters/bp_810_3nm, position: [9, -5]}
   - {id: hwp_a, part: polarization/hwp_810, position: [13, -5], settings: {angle: 0 deg}}
   - {id: qwp_a, part: polarization/qwp_810, position: [17, -5], settings: {angle: 0 deg}}
-  - {id: pbs_a, part: polarization/pbs_ideal, position: [21, -5]}
+  - {id: pbs_a, part: polarization/pbs_ideal, position: [21, -5], flipped: true, rotation: 180}
   - {id: lp_b, part: filters/lp_650_pumpblock, position: [5, 5]}
   - {id: bp_b, part: filters/bp_810_3nm, position: [9, 5]}
   - {id: hwp_b, part: polarization/hwp_810, position: [13, 5], settings: {angle: 11.25 deg}}
   - {id: qwp_b, part: polarization/qwp_810, position: [17, 5], settings: {angle: 0 deg}}
   - {id: pbs_b, part: polarization/pbs_ideal, position: [21, 5]}
   - {id: cpl_at, part: fiber/coupler_f11mm_810, position: [26, -5]}
-  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [21, -9], rotation: 90}
+  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [21, -10], rotation: 90}
   - {id: cpl_bt, part: fiber/coupler_f11mm_810, position: [26, 5]}
-  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [21, 9], rotation: 90}
+  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [21, 10], rotation: 270}
   - {id: det_at, part: detectors/snspd_generic, position: [32, -5]}
-  - {id: det_ar, part: detectors/snspd_generic, position: [28, -9]}
+  - {id: det_ar, part: detectors/snspd_generic, position: [28, -12]}
   - {id: det_bt, part: detectors/snspd_generic, position: [32, 5]}
-  - {id: det_br, part: detectors/snspd_generic, position: [28, 9]}
-  - {id: tagger, part: electronics/tagger_generic_4ch, position: [38, 0]}
+  - {id: det_br, part: detectors/snspd_generic, position: [28, 12]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [42, 0]}
 links:
   - {id: s_a0, kind: free_space, from: sagnac.signal, to: lp_a.in, length: 150 mm}
   - {id: s_a1, kind: free_space, from: lp_a.out, to: bp_a.in, length: 30 mm}

@@ -11,20 +11,13 @@ from PySide6.QtGui import (
     QPixmap,
 )
 
-DEFAULT_ACCENT = QColor("#3b7dd8")
-DEFAULT_COLOR = QColor("#3a3f47")
+from sequoia.gui import theme
 
 
 def _alpha(c: QColor, a: int) -> QColor:
     out = QColor(c)
     out.setAlpha(a)
     return out
-
-
-def _hue_shift(c: QColor, deg: float) -> QColor:
-    h, s, v, a = c.getHsvF()
-    h = 0.0 if h < 0 else h
-    return QColor.fromHsvF((h + deg / 360.0) % 1.0, max(s, 0.55), v, a)
 
 
 class _Ctx:
@@ -37,7 +30,7 @@ class _Ctx:
         self.fiber = fiber
         self.w = px / s
         self.detail = px >= 1.2
-        self.alt = _hue_shift(accent, 150)
+        self.alt = _alpha(accent, 150)
 
     def pen(self, c: QColor | None = None, k: float = 1.0, dash: bool = False) -> QPen:
         pen = QPen(c or self.color, self.w * k)
@@ -251,11 +244,12 @@ def _objective(k: _Ctx):
     k.line(0.8, 0.22, 0.95, 0.22)
 
 
-def _slab(k: _Ctx, half: float, two_tone: bool):
+def _slab(k: _Ctx, half: float, two_tone: bool, down: bool = False):
     t = 0.09
     u = 1 / math.sqrt(2)
-    d = (u, -u)
-    n = (u, u)
+    d = (u, u) if down else (u, -u)
+    n = (u, -u) if down else (u, u)
+    hatch = (0.2, -0.13) if down else (0.13, 0.2)
     cx, cy = 0.0, 0.0
     a = (cx - d[0] * half, cy - d[1] * half)
     b = (cx + d[0] * half, cy + d[1] * half)
@@ -277,49 +271,45 @@ def _slab(k: _Ctx, half: float, two_tone: bool):
             f = i / 7
             px = corners[3][0] + (corners[2][0] - corners[3][0]) * f
             py = corners[3][1] + (corners[2][1] - corners[3][1]) * f
-            k.line(px, py, px + 0.13, py + 0.2, _alpha(k.color, 170), 0.8)
+            k.line(px, py, px + hatch[0], py + hatch[1], _alpha(k.color, 170), 0.8)
 
 
 @_icon("Mirror")
 def _mirror(k: _Ctx):
     k.arrow(-0.95, 0, -0.06, 0, k.accent)
-    k.arrow(0.0, -0.06, 0.0, -0.95, k.accent)
-    _slab(k, 0.72, False)
+    k.arrow(0.0, 0.06, 0.0, 0.95, k.accent)
+    _slab(k, 0.72, False, down=True)
 
 
 @_icon("DichroicMirror")
 def _dichroic(k: _Ctx):
     k.arrow(-0.95, 0, -0.06, 0, k.accent)
-    k.arrow(0.0, -0.06, 0.0, -0.95, k.accent)
+    k.arrow(0.0, 0.06, 0.0, 0.95, k.accent)
     k.arrow(0.1, 0, 0.95, 0, k.alt)
-    _slab(k, 0.72, True)
+    _slab(k, 0.72, True, down=True)
 
 
 @_icon("BeamSplitter")
 def _bs(k: _Ctx):
     h = 0.48
+    k.line(0, -0.95, 0, -h, _alpha(k.accent, 110), 0.8)
     k.beam(-0.95, 0, -h, 0)
     k.beam(h, 0, 0.95, 0)
-    k.beam(0, -h, 0, -0.95)
+    k.beam(0, h, 0, 0.95)
     k.rect(-h, -h, h, h, _alpha(k.color, 28))
-    k.line(-h, h, h, -h, k.accent, 1.4)
+    k.line(-h, -h, h, h, k.color, 1.4)
 
 
 @_icon("PBS")
 def _pbs(k: _Ctx):
     h = 0.42
-    k.beam(-0.95, 0, -h, 0, arrow=False)
+    k.line(0, -0.95, 0, -h, _alpha(k.accent, 110), 0.8)
+    k.beam(-0.95, 0, -h, 0)
+    k.beam(h, 0, 0.95, 0)
+    k.beam(0, h, 0, 0.95)
     k.rect(-h, -h, h, h, _alpha(k.color, 28))
-    k.line(-h, h, h, -h, k.accent, 1.4)
-    k.line(h, 0, 0.62, 0, k.accent)
-    k.line(0, -h, 0, -0.62, k.accent)
-    k.line(0.62, 0, 0.95, 0, k.accent, 0.6)
-    k.line(0, -0.62, 0, -0.95, k.accent, 0.6)
-    k.dot(0, -0.8, 0.07)
-    k.ellipse(0, -0.8, 0.13, 0.13, None, k.color, 0.8)
-    k.line(0.8, -0.14, 0.8, 0.14, k.color)
-    k.head(0.8, -0.14, -math.pi / 2, k.color, 0.1)
-    k.head(0.8, 0.14, math.pi / 2, k.color, 0.1)
+    k.poly([(-h, -h), (h, h), (-h, h)], _alpha(k.color, 70), _alpha(k.color, 0))
+    k.line(-h, -h, h, h, k.color, 1.4)
 
 
 @_icon("FiberBeamSplitter")
@@ -571,7 +561,7 @@ def _spectrometer(k: _Ctx):
     n = 5 if k.detail else 3
     for i in range(n):
         f = i / (n - 1)
-        col = _hue_shift(k.accent, -60 + 200 * f)
+        col = _alpha(k.accent, int(90 + 140 * f))
         k.line(0.2, 0.05, 0.95, 0.0 + 0.05 + 0.1 + 0.5 * f - 0.2, col, 1.0)
 
 
@@ -612,7 +602,8 @@ def paint_icon(
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.translate(rect.center())
         painter.scale(s, s)
-        k = _Ctx(painter, QColor(color), QColor(accent or DEFAULT_ACCENT), fiber, px, s)
+        tone = QColor(accent) if accent is not None else _alpha(QColor(color), 160)
+        k = _Ctx(painter, QColor(color), tone, fiber, px, s)
         _DRAWERS.get(type_name, _generic)(k)
     finally:
         painter.restore()
@@ -623,7 +614,10 @@ def component_pixmap(type_name: str, size: int = 48, *, color: QColor | None = N
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     try:
-        paint_icon(p, type_name, QRectF(0, 0, size, size), color=color or DEFAULT_COLOR)
+        ink = color
+        if ink is None:
+            ink = QColor(theme.current()["text"])
+        paint_icon(p, type_name, QRectF(0, 0, size, size), color=ink)
     finally:
         p.end()
     return pm

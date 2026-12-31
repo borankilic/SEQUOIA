@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSpinBox,
-    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -22,6 +21,7 @@ from sequoia.analysis.correlation import CorrelationError, confirm_centers, writ
 from sequoia.analysis.planning import PlanningError, format_plan, plan_rate
 from sequoia.engines.report import MC_QUANTITY
 from sequoia.gui.analysis_tabs import style_plot
+from sequoia.gui.fock_common import AdaptiveSplitter, FlowLayout
 from sequoia.gui.jobs import JobRunner
 from sequoia.gui.results import _fill, _make_table, _NumItem, car_text, eng, plain
 from sequoia.gui.runguard import RunGuard, RunRecords
@@ -109,35 +109,25 @@ class MonteCarloTab(RunGuard, RunRecords, QWidget):
             fillLevel=0,
             brush=(31, 119, 180, 80),
         )
-        bar = QHBoxLayout()
-        bar.setContentsMargins(6, 4, 6, 4)
+        self.status.setWordWrap(True)
+        bar = FlowLayout()
+        bar.add(QLabel("Duration"), self.duration)
+        bar.add(QLabel("Seed"), self.seed)
+        bar.add(QLabel("Pairs per pulse, K"), self.schmidt)
         for w in (
-            QLabel("Duration"),
-            self.duration,
-            QLabel("Seed"),
-            self.seed,
-            QLabel("Pairs per pulse, K"),
-            self.schmidt,
             self.freeze,
             self.run_button,
             self.cancel_button,
             self.export_button,
             *self.run_buttons(),
             self.progress,
+            self.status,
         ):
-            bar.addWidget(w)
-        bar.addWidget(self.status, 1)
-        plan = QHBoxLayout()
-        plan.setContentsMargins(6, 0, 6, 0)
-        for w in (
-            QLabel("Plan acquisition for"),
-            self.plan_analysis,
-            self.plan_target,
-            self.plan_value,
-            self.plan_button,
-        ):
-            plan.addWidget(w)
-        plan.addWidget(self.plan_label, 1)
+            bar.add(w)
+        plan = FlowLayout(margins=(6, 0, 6, 0))
+        plan.add(QLabel("Plan acquisition for"), self.plan_analysis)
+        for w in (self.plan_target, self.plan_value, self.plan_button, self.plan_label):
+            plan.add(w)
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -148,7 +138,10 @@ class MonteCarloTab(RunGuard, RunRecords, QWidget):
         top.addStretch(1)
         rl.addLayout(top)
         rl.addWidget(self.plot, 1)
-        split = QSplitter()
+        self.plot.setMinimumSize(240, 180)
+        self.table.setMinimumSize(260, 120)
+        self.table.resizeColumnsToContents()
+        split = AdaptiveSplitter()
         split.addWidget(self.table)
         split.addWidget(right)
         layout = QVBoxLayout(self)
@@ -169,6 +162,9 @@ class MonteCarloTab(RunGuard, RunRecords, QWidget):
         self.seed.valueChanged.connect(self.refresh_stale)
         self.schmidt.valueChanged.connect(self.refresh_stale)
         self.freeze.toggled.connect(self.refresh_stale)
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     def config_key(self):
         return (

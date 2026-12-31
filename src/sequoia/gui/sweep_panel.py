@@ -36,6 +36,7 @@ from sequoia.analysis.sweep import (
 from sequoia.engines.cache import RunCache
 from sequoia.errors import Issue, SequoiaError
 from sequoia.gui.analysis_tabs import save_text, style_plot
+from sequoia.gui.fock_common import FlowLayout
 from sequoia.gui.jobs import JobRunner
 from sequoia.gui.results import _fill, _make_table, _NumItem, plain
 from sequoia.gui.runguard import RunGuard, RunRecords
@@ -79,20 +80,16 @@ class AxisRow(QWidget):
         self.log.setToolTip("logarithmically spaced points (both limits must be positive)")
         self.bounds = QLabel("", self)
         self.bounds.setStyleSheet("color: palette(placeholder-text);")
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        for label, widget in (
-            ("", self.target),
-            ("from", self.start),
-            ("to", self.stop),
-            ("unit", self.unit),
-            ("points", self.points),
-            ("", self.log),
-            ("", self.bounds),
-        ):
-            if label:
-                row.addWidget(QLabel(label))
-            row.addWidget(widget)
+        self.unit.setMinimumWidth(50)
+        for box in (self.start, self.stop):
+            box.setMaximumWidth(box.fontMetrics().horizontalAdvance("-00000000.000000") + 40)
+        row = FlowLayout(self, margins=(0, 0, 0, 0))
+        row.add(self.target)
+        row.add(QLabel("from"), self.start)
+        row.add(QLabel("to"), self.stop)
+        row.add(QLabel("unit"), self.unit)
+        row.add(QLabel("points"), self.points, self.log)
+        row.add(self.bounds)
         self.target.currentIndexChanged.connect(self._reset_range)
         for signal in (
             self.target.currentIndexChanged,
@@ -174,8 +171,8 @@ class SweepTab(RunGuard, RunRecords, QWidget):
             "mode, pair truncation and duration. Per detection window; no dead time."
         )
         self.fock_settings = None
-        self.metric = QComboBox()
-        self.metric.setMinimumWidth(240)
+        self.metric_box = QComboBox()
+        self.metric_box.setMinimumWidth(240)
         self.run_button = QPushButton("Sweep")
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setEnabled(False)
@@ -201,14 +198,14 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         form = QVBoxLayout()
         form.setContentsMargins(6, 4, 6, 4)
         form.addWidget(self.rows[0])
-        second = QHBoxLayout()
-        second.addWidget(self.two_d)
-        second.addWidget(self.rows[1], 1)
-        second.addWidget(self.fock_check)
+        second = FlowLayout(margins=(0, 0, 0, 0))
+        second.add(self.two_d)
+        second.add(self.fock_check)
         form.addLayout(second)
-        actions = QHBoxLayout()
-        actions.addWidget(QLabel("Output"))
-        actions.addWidget(self.metric)
+        form.addWidget(self.rows[1])
+        self.status.setWordWrap(True)
+        actions = FlowLayout(margins=(0, 0, 0, 0))
+        actions.add(QLabel("Output"), self.metric_box)
         for w in (
             self.run_button,
             self.cancel_button,
@@ -219,10 +216,11 @@ class SweepTab(RunGuard, RunRecords, QWidget):
             self.png_button,
             *self.run_buttons(),
             self.progress,
+            self.status,
         ):
-            actions.addWidget(w)
-        actions.addWidget(self.status, 1)
+            actions.add(w)
         form.addLayout(actions)
+        self.plot.setMinimumSize(240, 180)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
@@ -238,7 +236,7 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         self.optimize_button.clicked.connect(self.open_optimizer)
         self.export_button.clicked.connect(self.export_csv)
         self.png_button.clicked.connect(self.export_png)
-        self.metric.currentIndexChanged.connect(lambda _i: self._draw())
+        self.metric_box.currentIndexChanged.connect(lambda _i: self._draw())
         self.runner.progress.connect(self._progress)
         self.runner.done.connect(self._done)
         self.runner.failed.connect(self._failed)
@@ -252,6 +250,9 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         self.fock_check.toggled.connect(self.refresh_stale)
         for row in self.rows:
             row.changed.connect(self.refresh_stale)
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     def config_key(self):
         axes = []
@@ -283,9 +284,9 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         if self.optimizer is not None:
             self.optimizer.close()
             self.optimizer = None
-        self.metric.blockSignals(True)
-        self.metric.clear()
-        self.metric.blockSignals(False)
+        self.metric_box.blockSignals(True)
+        self.metric_box.clear()
+        self.metric_box.blockSignals(False)
         self.plot.clear()
         self.status.setText("")
         for row in self.rows:
@@ -317,13 +318,13 @@ class SweepTab(RunGuard, RunRecords, QWidget):
             self.status.setText(self.stale_text(self.status_text))
         if outcome is not None and self.result is None:
             names = sorted(metrics_of(outcome)) if outcome.classical else []
-            current = self.metric.currentText()
-            self.metric.blockSignals(True)
-            self.metric.clear()
-            self.metric.addItems(names)
+            current = self.metric_box.currentText()
+            self.metric_box.blockSignals(True)
+            self.metric_box.clear()
+            self.metric_box.addItems(names)
             if current in names:
-                self.metric.setCurrentText(current)
-            self.metric.blockSignals(False)
+                self.metric_box.setCurrentText(current)
+            self.metric_box.blockSignals(False)
         if plan_now:
             self._planned = _structure(setup)
             if self.result is None:
@@ -351,8 +352,8 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         row.target.setCurrentText(plan.target)
         row.unit.setText(plan.unit)
         row.set_range(plan.start, plan.stop, plan.points, plan.log)
-        if self.metric.findText(plan.output) >= 0:
-            self.metric.setCurrentText(plan.output)
+        if self.metric_box.findText(plan.output) >= 0:
+            self.metric_box.setCurrentText(plan.output)
         self.status.setText(
             f"default sweep ({plan.task}): {plan.target} vs {metric_label(plan.output)}"
         )
@@ -444,13 +445,13 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         if self.on_issues is not None:
             self.on_issues(failures)
         names = sorted(result.data)
-        current = self.metric.currentText()
-        self.metric.blockSignals(True)
-        self.metric.clear()
-        self.metric.addItems(names)
+        current = self.metric_box.currentText()
+        self.metric_box.blockSignals(True)
+        self.metric_box.clear()
+        self.metric_box.addItems(names)
         if current in names:
-            self.metric.setCurrentText(current)
-        self.metric.blockSignals(False)
+            self.metric_box.setCurrentText(current)
+        self.metric_box.blockSignals(False)
         failed = len(result.failures)
         text = f"{int(np.prod(result.shape))} points" + (f", {failed} failed" if failed else "")
         if failed:
@@ -463,7 +464,7 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         self._draw()
 
     def _draw(self) -> None:
-        result, name = self.result, self.metric.currentText()
+        result, name = self.result, self.metric_box.currentText()
         self.plot.clear()
         if self.colorbar is not None:
             self.plot.getPlotItem().layout.removeItem(self.colorbar)
@@ -518,7 +519,7 @@ class SweepTab(RunGuard, RunRecords, QWidget):
         setup, _library = self.provider()
         if setup is None:
             return
-        dialog = OptimizeDialog(self.provider, self.metric.currentText(), self)
+        dialog = OptimizeDialog(self.provider, self.metric_box.currentText(), self)
         self.optimizer = dialog
         dialog.show()
 

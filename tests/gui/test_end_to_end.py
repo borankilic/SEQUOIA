@@ -213,8 +213,13 @@ def test_undo_everything_gives_empty_setup(window, augmented):
     assert len(window.document.setup.probes) == 1
 
 
-def test_example_open_shows_overlap_offer_and_results(window, qtbot):
-    assert window.open_path(EXAMPLE)
+def test_example_open_shows_overlap_offer_and_results(window, qtbot, tmp_path):
+    text = EXAMPLE.read_text().replace(
+        "pbs_cube_810, position: [28, 0]}", "pbs_cube_810, position: [27, 0]}"
+    )
+    path = tmp_path / EXAMPLE.name
+    path.write_text(text)
+    assert window.open_path(path)
     assert window.overlap_bar.isVisible()
     qtbot.waitUntil(lambda: window.results.outcome is not None, timeout=WAIT)
     qtbot.waitUntil(lambda: not window.controller.busy, timeout=WAIT)

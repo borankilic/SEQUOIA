@@ -94,7 +94,7 @@ _FIELD_NAMES = {
     "attenuation_db_per_km": "Attenuation (dB/km)",
     "polarization_extinction_db": "Polarization extinction (dB)",
     "connector_loss_db": "Connector loss (dB)",
-    "pm_type": "PM fiber type",
+    "pm_type": "Phase-matching type",
     "theta": "Angle θ",
     "efficiency_vs_bias": "Efficiency vs bias",
     "power_vs_current": "Power vs current",

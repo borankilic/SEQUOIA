@@ -1,7 +1,7 @@
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QKeyEvent, QPen
+from PySide6.QtGui import QColor, QKeyEvent, QPen
 from PySide6.QtWidgets import (
     QGraphicsLineItem,
     QGraphicsProxyWidget,
@@ -11,9 +11,11 @@ from PySide6.QtWidgets import (
 )
 
 from sequoia.components.base import CATEGORIES
+from sequoia.gui import theme
 from sequoia.gui.canvas.items import CELL, SNAP_CELLS, ComponentItem, ProbeItem, snap_value
 from sequoia.gui.canvas.links import LinkItem, edit_field, label_text
 from sequoia.gui.document import SetupDocument
+from sequoia.gui.names import channel_label
 from sequoia.gui.palette import part_label
 
 NUDGE_WINDOW_S = 0.6
@@ -24,7 +26,7 @@ _ARROWS = {
     Qt.Key_Down: (0.0, 1.0),
 }
 
-_PROBE_T = (0.25, 0.75, 0.15, 0.85, 0.35, 0.65)
+_PROBE_T = (0.7, 0.3, 0.85, 0.15, 0.6, 0.4)
 
 
 class _Clipboard:
@@ -198,6 +200,12 @@ class CanvasScene(QGraphicsScene):
         if pos is None:
             return None
         return pos, -item.port_inward(port_name)
+
+    def connected_endpoints(self) -> set[str]:
+        return {e for link in self.document.setup.links for e in (link.src, link.dst)}
+
+    def dragging_from(self) -> str | None:
+        return None if self._drag is None else self._drag["endpoint"]
 
     def port_scene_position(self, instance_id: str, port_name: str) -> QPointF | None:
         item = self.component_items.get(instance_id)
@@ -659,17 +667,34 @@ class CanvasScene(QGraphicsScene):
         for link in self.document.setup.links:
             if endpoint in (link.src, link.dst):
                 self.status_message.emit(
-                    f"port '{endpoint}' is already connected by link '{link.id}'"
+                    f"{channel_label(endpoint)} is already connected. "
+                    "Delete that link first to rewire this port."
                 )
                 return False
         start = item.port_scene_position(port)
         line = QGraphicsLineItem(start.x(), start.y(), scene_pos.x(), scene_pos.y())
-        line.setPen(QPen(Qt.gray, 1.5, Qt.DashLine))
+        pen = QPen(QColor(theme.current()["accent"]), 1.5, Qt.DashLine)
+        pen.setCapStyle(Qt.RoundCap)
+        line.setPen(pen)
         line.setZValue(10)
         self.addItem(line)
         self._rubber = line
         self._drag = {"endpoint": endpoint, "start": start, "target": None, "kind": None}
+        self._show_hints(endpoint)
         return True
+
+    def _show_hints(self, endpoint: str | None) -> None:
+        connected = self.connected_endpoints() if endpoint else set()
+        for other in self.component_items.values():
+            hints = {}
+            if endpoint is not None:
+                for name in other._local:
+                    target = f"{other.instance_id}.{name}"
+                    if target == endpoint:
+                        continue
+                    ok = target not in connected and self.document.can_connect(endpoint, target)[0]
+                    hints[name] = "ok" if ok else "no"
+            other.set_hints(hints)
 
     def update_link_drag(self, scene_pos: QPointF) -> None:
         drag = self._drag
@@ -693,7 +718,11 @@ class CanvasScene(QGraphicsScene):
         else:
             item.set_port_state(name, "valid")
             drag["target"], drag["kind"] = target, kind
-            self.status_message.emit(f"connect {drag['endpoint']} to {target} ({kind})")
+            words = {"free_space": "free-space beam", "fiber": "fiber", "cable": "cable"}
+            self.status_message.emit(
+                f"Release to connect {channel_label(drag['endpoint'])} to "
+                f"{channel_label(target)} with a {words.get(kind, kind)}"
+            )
 
     def _clear_port_states(self) -> None:
         for item in self.component_items.values():
@@ -708,6 +737,7 @@ class CanvasScene(QGraphicsScene):
         self._clear_port_states()
         self.removeItem(self._rubber)
         self._rubber, self._drag = None, None
+        self._show_hints(None)
         if target is None:
             return None
         src, dst = self.document.normalize_connection(drag["endpoint"], target)

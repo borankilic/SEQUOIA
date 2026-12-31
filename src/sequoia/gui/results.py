@@ -1,14 +1,29 @@
+import html
 import math
 import re
 from typing import Any
 
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap, QPolygonF
+from PySide6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QListWidget,
+    QScrollArea,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTableWidget,
@@ -20,6 +35,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sequoia.gui.applicability import (
+    AVAILABLE,
+    JOINT_VIEW,
+    LIMITED,
+    NOT_APPLICABLE,
+    OK,
+    STATUS_WORDS,
+    Assessment,
+    Verdict,
+    assess,
+)
 from sequoia.gui.names import (
     ANALYSIS_KINDS,
     channel_label,
@@ -225,6 +251,219 @@ def _header_tips(table: QTableWidget, tips: dict[int, str]) -> None:
             item.setToolTip(tip)
 
 
+MIN_TOOL_HEIGHT = 240
+DIM_ALPHA = 0.45
+FLASH_MS = 900
+STATUS_TONE = {LIMITED: "warning", NOT_APPLICABLE: "error"}
+
+
+def status_tone(pal: QPalette, status: str) -> QColor:
+    from sequoia.gui import theme
+
+    dark = pal.color(QPalette.ColorRole.Window).lightness() < 128
+    try:
+        return QColor(theme.status_color(STATUS_TONE[status], dark))
+    except (AttributeError, KeyError):
+        return pal.color(QPalette.ColorRole.Highlight)
+
+
+def _mix(a: QColor, b: QColor, t: float) -> QColor:
+    return QColor.fromRgbF(
+        a.redF() + (b.redF() - a.redF()) * t,
+        a.greenF() + (b.greenF() - a.greenF()) * t,
+        a.blueF() + (b.blueF() - a.blueF()) * t,
+    )
+
+
+def status_icon(pal: QPalette, status: str, size: int = 14, blank: bool = False) -> QIcon:
+    if status == AVAILABLE and not blank:
+        return QIcon()
+    scale = 2
+    pixmap = QPixmap(size * scale, size * scale)
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    tone = status_tone(pal, status)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    s = float(size)
+    if status == AVAILABLE:
+        pass
+    elif status == LIMITED:
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(tone)
+        painter.drawPolygon(
+            QPolygonF([QPointF(s / 2, 1.0), QPointF(s - 1.0, s - 1.5), QPointF(1.0, s - 1.5)])
+        )
+        pen = QPen(pal.color(QPalette.ColorRole.Base), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawLine(QPointF(s / 2, s * 0.4), QPointF(s / 2, s * 0.62))
+        painter.drawPoint(QPointF(s / 2, s * 0.78))
+    else:
+        pen = QPen(tone, 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(QRectF(1.5, 1.5, s - 3.0, s - 3.0))
+        painter.drawLine(QPointF(s * 0.28, s * 0.72), QPointF(s * 0.72, s * 0.28))
+    painter.end()
+    return QIcon(pixmap)
+
+
+class StatusBanner(QWidget):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.verdict: Verdict = OK
+        self.glow = 0.0
+        self.icon = QLabel(self)
+        self.icon.setFixedSize(16, 16)
+        self.label = QLabel(self)
+        self.label.setWordWrap(True)
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 8, 12, 8)
+        layout.setSpacing(8)
+        layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.label, 1)
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(FLASH_MS)
+        self.animation.setStartValue(0.0)
+        self.animation.setKeyValueAt(0.3, 1.0)
+        self.animation.setEndValue(0.0)
+        self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.animation.valueChanged.connect(self._set_glow)
+        self.setVisible(False)
+
+    def _set_glow(self, value) -> None:
+        self.glow = float(value)
+        self.update()
+
+    def set_verdict(self, verdict: Verdict) -> None:
+        self.verdict = verdict
+        if verdict.ok:
+            self.animation.stop()
+            self.glow = 0.0
+            self.setVisible(False)
+            return
+        e = html.escape
+        fix = f" <b>To use it:</b> {e(verdict.fix)}." if verdict.fix else ""
+        self.label.setText(f"<b>{STATUS_WORDS[verdict.status]}:</b> {e(verdict.reason)}.{fix}")
+        self.setAccessibleName(verdict.text())
+        self._paint_icon()
+        self.setVisible(True)
+
+    def _paint_icon(self) -> None:
+        self.icon.setPixmap(status_icon(self.palette(), self.verdict.status).pixmap(14, 14))
+
+    def flash(self) -> None:
+        if not self.verdict.ok:
+            self.animation.stop()
+            self.animation.start()
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.PaletteChange and not self.verdict.ok:
+            self._paint_icon()
+        super().changeEvent(event)
+
+    def paintEvent(self, _event) -> None:
+        if self.verdict.ok:
+            return
+        pal = self.palette()
+        tone = status_tone(pal, self.verdict.status)
+        base = pal.color(QPalette.ColorRole.Base)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(6.5, 4.5, -6.5, -4.5)
+        border = QColor(tone)
+        border.setAlphaF(0.35 + 0.45 * self.glow)
+        painter.setPen(QPen(border, 1.0 + self.glow))
+        painter.setBrush(_mix(base, tone, 0.07 + 0.18 * self.glow))
+        painter.drawRoundedRect(rect, 6, 6)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(tone)
+        painter.drawRoundedRect(QRectF(rect.left(), rect.top(), 3.0, rect.height()), 1.5, 1.5)
+        painter.end()
+
+
+class ToolPage(QWidget):
+    def __init__(self, tool: QWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tool = tool
+        self.banner = StatusBanner(self)
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        tool.setMinimumHeight(max(tool.minimumSizeHint().height(), MIN_TOOL_HEIGHT))
+        self.scroll.setWidget(tool)
+        tool.setAutoFillBackground(False)
+        self.veil = _Veil(self.scroll)
+        self.scroll.installEventFilter(self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.banner)
+        layout.addWidget(self.scroll, 1)
+
+    def set_verdict(self, verdict: Verdict) -> None:
+        self.banner.set_verdict(verdict)
+        self.veil.setVisible(verdict.status == NOT_APPLICABLE)
+        self._place_veil()
+
+    def _place_veil(self) -> None:
+        self.veil.setGeometry(self.scroll.rect())
+        self.veil.raise_()
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.scroll and event.type() == QEvent.Type.Resize:
+            self._place_veil()
+        return super().eventFilter(watched, event)
+
+
+class _Veil(QWidget):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setVisible(False)
+
+    def paintEvent(self, _event) -> None:
+        color = self.palette().color(QPalette.ColorRole.Window)
+        color.setAlphaF(DIM_ALPHA)
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), color)
+        painter.end()
+
+
+class ToolTabs(QTabWidget):
+    def __init__(self, pages: dict, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._pages = pages
+
+    def addTab(self, widget, *args):
+        return super().addTab(self._pages.get(widget, widget), *args)
+
+    def indexOf(self, widget) -> int:
+        return super().indexOf(self._pages.get(widget, widget))
+
+    def setCurrentWidget(self, widget) -> None:
+        super().setCurrentWidget(self._pages.get(widget, widget))
+
+    def widget(self, index: int):
+        page = super().widget(index)
+        return getattr(page, "tool", page)
+
+    def currentWidget(self):
+        page = super().currentWidget()
+        return getattr(page, "tool", page)
+
+    def page(self, index: int):
+        return super().widget(index)
+
+
 LINK_HEADERS = [
     "Link",
     "Kind",
@@ -415,12 +654,19 @@ class ResultsDock(QWidget):
         self._spinner = QTimer(self)
         self._spinner.setInterval(120)
         self._spinner.timeout.connect(self._tick)
+        self.assessment = Assessment({}, {})
+        self._outcome_fresh = False
+        self._applicability_timer = QTimer(self)
+        self._applicability_timer.setSingleShot(True)
+        self._applicability_timer.setInterval(250)
+        self._applicability_timer.timeout.connect(self.refresh_applicability)
 
         self.status = QLabel("No results yet")
         self.status.setContentsMargins(6, 3, 6, 3)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.tabs = QTabWidget()
-        self.task_tabs = QTabWidget()
+        self.tool_pages: dict[QWidget, ToolPage] = {}
+        self.tabs = ToolTabs(self.tool_pages)
+        self.task_tabs = ToolTabs(self.tool_pages)
         self.task = ALL_TOOLS
         self.tools: dict[str, QWidget] = {}
         self._labels: dict[str, str] = {}
@@ -464,6 +710,7 @@ class ResultsDock(QWidget):
             TOOL_TITLES, (self.diagnostics, self.links, self.readouts, self.counts), strict=True
         ):
             self.tools[title] = widget
+            self.tool_pages[widget] = ToolPage(widget)
             self.tabs.addTab(widget, title)
 
         from sequoia.gui.analysis_tabs import (
@@ -512,6 +759,7 @@ class ResultsDock(QWidget):
         self.engine_issues: dict[str, list] = {}
         for title, widget in self.plot_tabs.items():
             self.tools[title] = widget
+            self.tool_pages[widget] = ToolPage(widget)
             self.tabs.addTab(widget, title)
             widget.on_issues = lambda issues, name=title: self.set_engine_issues(name, issues)
         self._labels = {title: title for title in self.tools}
@@ -523,10 +771,11 @@ class ResultsDock(QWidget):
             f"'{ALL_TOOLS}' lists every engine as tabs"
         )
         widest = max(self.task_list.fontMetrics().horizontalAdvance(t) for t in TASKS)
-        self.task_list.setMinimumWidth(widest + 28)
+        self.task_list.setMinimumWidth(widest + 50)
         self.task_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.task_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.task_list.setSpacing(2)
+        self.task_list.setIconSize(QSize(14, 14))
         self.task_list.currentTextChanged.connect(
             lambda name: self.show_task(name) if name and name != self.task else None
         )
@@ -534,11 +783,14 @@ class ResultsDock(QWidget):
         self.recipe.setWordWrap(True)
         self.recipe.setContentsMargins(8, 4, 8, 4)
         self.recipe.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.recipe.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         recipe_page = QWidget()
         recipe_layout = QVBoxLayout(recipe_page)
         recipe_layout.setContentsMargins(0, 0, 0, 0)
         recipe_layout.setSpacing(0)
         recipe_layout.addWidget(self.recipe)
+        self.task_banner = StatusBanner(recipe_page)
+        recipe_layout.addWidget(self.task_banner)
         recipe_layout.addWidget(self.task_tabs, 1)
         self.pages = QStackedWidget()
         self.pages.addWidget(recipe_page)
@@ -549,7 +801,7 @@ class ResultsDock(QWidget):
         self.body.addWidget(self.pages)
         self.body.setStretchFactor(1, 1)
         self.body.setCollapsible(1, False)
-        self.body.setSizes([widest + 40, 900])
+        self.body.setSizes([widest + 62, 900])
 
         self.help = QLabel("")
         self.help.setWordWrap(True)
@@ -565,8 +817,12 @@ class ResultsDock(QWidget):
         layout.addWidget(self.help)
         self.tabs.currentChanged.connect(self._update_help)
         self.task_tabs.currentChanged.connect(self._update_help)
+        self.tabs.currentChanged.connect(self._flash_current)
+        self.task_tabs.currentChanged.connect(self._flash_current)
+        self.polarization.views.currentChanged.connect(self._polarization_view_changed)
         self.task_list.setCurrentRow(len(TASKS) - 1)
         self._update_help()
+        self.refresh_applicability()
         self.resize(720, 360)
         self._refresh_status()
 
@@ -623,6 +879,9 @@ class ResultsDock(QWidget):
         self.task_list.blockSignals(True)
         self.task_list.setCurrentRow(TASKS.index(name))
         self.task_list.blockSignals(False)
+        self._apply_assessment()
+        self.task_banner.flash()
+        self._flash_current()
         self._update_help()
         self.task_changed.emit(name)
 
@@ -632,10 +891,11 @@ class ResultsDock(QWidget):
             task = next((r.name for r in RECIPES.values() if title in r.tools), ALL_TOOLS)
             self.show_task(task)
         self.container().setCurrentWidget(widget)
+        self._flash_current()
 
     def _add_tool(self, tabs: QTabWidget, title: str) -> None:
-        index = tabs.addTab(self.tools[title], self._labels[title])
-        tabs.setTabToolTip(index, self._tips.get(title, ""))
+        tabs.addTab(self.tools[title], self._labels[title])
+        self._style_tab(title)
 
     def _set_label(self, title: str, text: str, tip: str = "") -> None:
         self._labels[title] = text
@@ -645,7 +905,79 @@ class ResultsDock(QWidget):
             index = tabs.indexOf(widget)
             if index >= 0:
                 tabs.setTabText(index, text)
+        self._style_tab(title)
+
+    def tool_verdict(self, title: str) -> Verdict:
+        verdict = self.assessment.tool(title)
+        if title == "Polarization" and self.polarization.views.currentIndex() == 1:
+            joint = self.assessment.tool(JOINT_VIEW)
+            if verdict.status != NOT_APPLICABLE and not joint.ok:
+                return joint
+        return verdict
+
+    def _style_tab(self, title: str) -> None:
+        verdict = self.tool_verdict(title)
+        pal = self.palette()
+        muted = pal.color(QPalette.ColorRole.PlaceholderText)
+        tip = "\n\n".join(t for t in (self._tips.get(title, ""), verdict.text()) if t)
+        widget = self.tools[title]
+        for tabs in (self.tabs, self.task_tabs):
+            index = tabs.indexOf(widget)
+            if index >= 0:
                 tabs.setTabToolTip(index, tip)
+                tabs.setTabIcon(index, status_icon(pal, verdict.status))
+                tabs.tabBar().setTabTextColor(
+                    index, muted if verdict.status == NOT_APPLICABLE else QColor()
+                )
+
+    def refresh_applicability(self) -> None:
+        self._applicability_timer.stop()
+        setup, library = self.provider()
+        outcome = self._outcome if self._outcome_fresh else None
+        try:
+            self.assessment = assess(setup, library, outcome)
+        except Exception as exc:
+            self.assessment = Assessment({}, {})
+            self.tab_errors["Applicability"] = f"{type(exc).__name__}: {exc}"
+            self._refresh_status()
+        self._apply_assessment()
+
+    def _apply_assessment(self) -> None:
+        pal = self.palette()
+        muted = QBrush(pal.color(QPalette.ColorRole.PlaceholderText))
+        for title, widget in self.tools.items():
+            self.tool_pages[widget].set_verdict(self.tool_verdict(title))
+            self._style_tab(title)
+        for row, name in enumerate(TASKS):
+            item = self.task_list.item(row)
+            verdict = self.assessment.task(name)
+            item.setIcon(status_icon(pal, verdict.status, blank=True))
+            item.setToolTip(verdict.text())
+            if verdict.status == NOT_APPLICABLE:
+                item.setForeground(muted)
+            else:
+                item.setData(Qt.ItemDataRole.ForegroundRole, None)
+        self.task_banner.set_verdict(self.assessment.task(self.task))
+
+    def _flash_current(self, *_args) -> None:
+        widget = self.current_tool()
+        page = self.tool_pages.get(widget)
+        if page is not None:
+            page.banner.flash()
+
+    def _polarization_view_changed(self, _index: int) -> None:
+        self.tool_pages[self.polarization].set_verdict(self.tool_verdict("Polarization"))
+        self._style_tab("Polarization")
+        self.tool_pages[self.polarization].banner.flash()
+
+    def _document_edited(self) -> None:
+        self._outcome_fresh = False
+        self._applicability_timer.start()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "task_banner"):
+            self._apply_assessment()
 
     def _update_help(self, *_args) -> None:
         title = self.tool_title(self.current_tool()) or ""
@@ -668,6 +1000,7 @@ class ResultsDock(QWidget):
         controller.busy_changed.connect(self.set_busy)
         controller.finished.connect(self.set_outcome)
         controller.failed.connect(self.set_failed)
+        controller.document_edited.connect(self._document_edited)
         for tab in (
             self.sweeps,
             self.montecarlo,
@@ -707,6 +1040,8 @@ class ResultsDock(QWidget):
             widget.set_outcome(None)
         for title in TOOL_TITLES:
             self._set_label(title, title)
+        self._outcome_fresh = False
+        self.refresh_applicability()
         self._update_help()
         self._refresh_status()
 
@@ -745,6 +1080,8 @@ class ResultsDock(QWidget):
                 widget.set_outcome(outcome if outcome.classical is not None else None)
             except Exception as exc:
                 self.tab_errors[name] = f"{type(exc).__name__}: {exc}"
+        self._outcome_fresh = True
+        self.refresh_applicability()
         self._refresh_status()
 
     def shutdown(self) -> None:
