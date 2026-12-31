@@ -69,11 +69,11 @@ _DIMENSIONS = {
     "Length": ("length", "810 nm"),
     "Duration": ("time", "50 ns"),
     "Power": ("power", "10 mW"),
-    "Temperature": ("temperature", "25 degC"),
-    "Angle": ("angle", "45 deg"),
+    "Temperature": ("temperature", "25 °C"),
+    "Angle": ("angle", "45°"),
     "Frequency": ("frequency", "80 MHz"),
     "Rate": ("rate", "100 Hz"),
-    "Current": ("current", "10 uA"),
+    "Current": ("current", "10 µA"),
     "Voltage": ("voltage", "5 V"),
     "NonlinearCoefficient": ("nonlinear coefficient", "3.9 pm/V"),
     "Dimensionless": ("dimensionless", "0.5"),
@@ -223,12 +223,38 @@ def value_text(value: Any) -> str:
         return _num(value)
     if isinstance(value, dict) and "value" in value:
         return _scalar_text(value["value"], value.get("unit", "1"))
+    if isinstance(value, str):
+        match = _QUANTITY.match(value)
+        if match and _UNIT_TOKEN.search(match.group(2)):
+            return _scalar_text(float(match.group(1)), match.group(2))
     return str(value)
+
+
+_SHOWN_UNITS = {
+    "deg": "°",
+    "degC": "°C",
+    "um": "µm",
+    "uW": "µW",
+    "uA": "µA",
+    "us": "µs",
+    "uV": "µV",
+    "uJ": "µJ",
+    "urad": "µrad",
+}
+_UNIT_TOKEN = re.compile(r"\b(" + "|".join(_SHOWN_UNITS) + r")\b")
+_QUANTITY = re.compile(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z].*?)\s*$")
+
+
+def shown_unit(unit: str) -> str:
+    return _UNIT_TOKEN.sub(lambda m: _SHOWN_UNITS[m.group(1)], unit)
 
 
 def _scalar_text(number: float, unit: str) -> str:
     if unit.strip() in ("", "1"):
         return _num(number)
+    unit = shown_unit(unit.strip())
+    if unit == "°":
+        return f"{_num(number)}°"
     return f"{_num(number)} {unit}"
 
 
@@ -341,15 +367,15 @@ def section_title(title: str, text: str | None, parent: QWidget | None = None) -
 
 
 _UNITS = {
-    "length": "length: m, mm, µm, nm",
-    "time": "time: s, ns, ps, fs",
-    "power": "power: W, mW, µW",
-    "temperature": "temperature: degC or K",
-    "angle": "angle: deg or rad",
-    "frequency": "frequency: Hz, MHz, GHz",
-    "rate": "rate: Hz (per second)",
-    "current": "current: A, mA, µA",
-    "voltage": "voltage: V",
+    "length": "m, mm, µm or nm",
+    "time": "s, ns, ps or fs",
+    "power": "W, mW or µW",
+    "temperature": "°C or K",
+    "angle": "° or rad",
+    "frequency": "Hz, MHz or GHz",
+    "rate": "per second (Hz)",
+    "current": "A, mA or µA",
+    "voltage": "V",
     "nonlinear coefficient": "pm/V",
 }
 
@@ -441,13 +467,9 @@ class ScalarEditor(Editor):
         self.edit = QLineEdit()
         self._example = spec.examples[0] if spec.examples else ""
         self._refresh_placeholder()
-        self.unit_label = QLabel(" / ".join(spec.labels))
-        self.unit_label.setProperty("role", "muted")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.edit, 1)
-        if spec.labels:
-            layout.addWidget(self.unit_label)
         self._shown = ""
         self._muted = False
         self.edit.textChanged.connect(self._on_text)
@@ -853,8 +875,8 @@ class CurveEditor(Editor):
         prov = provenance_text(curve)
         src = f", {prov.splitlines()[0]}" if prov else ""
         self.info.setText(
-            f"{len(curve.x)} points; {curve.x_label} ({curve.x_unit}) -> "
-            f"{curve.y_label} ({curve.y_unit}){src}"
+            f"{len(curve.x)} points; {curve.x_label} ({shown_unit(curve.x_unit)}) → "
+            f"{curve.y_label} ({shown_unit(curve.y_unit)}){src}"
         )
         self.info.setToolTip(prov or "")
         plot = self.holder.plot
@@ -900,8 +922,8 @@ class SurfaceEditor(Editor):
         import pyqtgraph as pg
 
         self.info.setText(
-            f"{len(raw.x)} x {len(raw.y)} grid; {raw.x_label} ({raw.x_unit}), "
-            f"{raw.y_label} ({raw.y_unit}) -> {raw.z_label} ({raw.z_unit})"
+            f"{len(raw.x)} × {len(raw.y)} grid; {raw.x_label} ({shown_unit(raw.x_unit)}), "
+            f"{raw.y_label} ({shown_unit(raw.y_unit)}) → {raw.z_label} ({shown_unit(raw.z_unit)})"
         )
         plot = self.holder.plot
         plot.clear()
@@ -1031,6 +1053,8 @@ class FieldRow(QWidget):
         override_mode: bool = False,
         label: str | None = None,
         provenance_editable: bool = False,
+        glyph: bool = True,
+        inline: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -1059,7 +1083,8 @@ class FieldRow(QWidget):
             editor.setToolTip(self.tip)
             editor.setWhatsThis(self.tip)
             self.label.setToolTip(self.tip)
-            self.help = HelpGlyph(self.tip, self)
+            if glyph:
+                self.help = HelpGlyph(self.tip, self)
         self.optional_box = QCheckBox("set", self)
         self.optional_box.setVisible(spec.optional and can_unset)
         self.reset_button = QToolButton(self)
@@ -1086,14 +1111,18 @@ class FieldRow(QWidget):
             head.addWidget(self.help, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addWidget(self.badge)
         head.addWidget(self.prov_button)
-        head.addStretch(1)
+        if inline:
+            head.addWidget(editor, 1)
+        else:
+            head.addStretch(1)
         head.addWidget(self.optional_box)
         head.addWidget(self.reset_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(2)
         layout.addLayout(head)
-        layout.addWidget(editor)
+        if not inline:
+            layout.addWidget(editor)
         layout.addWidget(self.error)
 
         editor.committed.connect(self._on_committed)
@@ -1277,7 +1306,9 @@ class CollapsibleGroup(QWidget):
         super().__init__(parent)
         self._title = title
         self.toggle = QToolButton()
-        self.toggle.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
+        self.toggle.setStyleSheet(
+            "QToolButton { border: none; background: transparent; font-weight: bold; }"
+        )
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setCheckable(True)
         self.toggle.setArrowType(Qt.ArrowType.RightArrow)

@@ -1,13 +1,13 @@
 name: Hong-Ou-Mandel dip (Hong, Ou and Mandel 1987)
-description: >
-  Literature check of C. K. Hong, Z. Y. Ou and L. Mandel, Phys. Rev. Lett. 59, 2044 (1987).
-  Type-II PPKTP pairs (10 mm, 405 nm -> 810 + 810 nm, CW) are split on a PBS, the idler is turned
-  to H by a half-wave plate at 45 deg and both photons meet on a 50:50 fiber beam splitter.
-  Sweeping the free-space delay (link delay_arm, 0.3 mm = 1 ps) traces the coincidence dip.
-  Expected: visibility close to 1 at the delay that compensates the crystal walk-off; for a
-  sinc phase-matching function the type-II dip is a triangle whose FWHM equals the delay of its
-  centre (L*D/2, D the inverse group-velocity mismatch). With the idler half-wave plate at 0 deg
-  the photons are orthogonally polarized (distinguishable) and the dip disappears.
+description: >-
+  Literature check of C. K. Hong, Z. Y. Ou and L. Mandel, Phys. Rev. Lett. 59, 2044 (1987). Type-II
+  PPKTP pairs (10 mm, 405 nm → 810 + 810 nm, CW) are split on a PBS, the idler is turned to H by a
+  half-wave plate at 45° and both photons meet on a 50:50 fiber beam splitter. Sweeping the
+  free-space delay (the Delay arm link, 0.3 mm = 1 ps) traces the coincidence dip. Expected:
+  visibility close to 1 at the delay that compensates the crystal walk-off; for a sinc
+  phase-matching function the type-II dip is a triangle whose FWHM equals the delay of its centre
+  (L·D/2, with D the inverse group-velocity mismatch). With the idler half-wave plate at 0° the
+  photons are orthogonally polarized (distinguishable) and the dip disappears.
 instances:
   - {id: pump, part: sources/laser_405_cw, position: [0, 0]}
   - {id: pump_lens, part: freespace/lens_f200mm, position: [5, 0]}

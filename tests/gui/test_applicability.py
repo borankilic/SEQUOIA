@@ -178,6 +178,7 @@ def test_every_verdict_explains_itself(path):
         assert verdict.reason and verdict.fix, name
         text = verdict.text()
         assert text.startswith(("Limited:", "Not available:")) and "To use it:" in text
+        assert verdict.headline and len(verdict.headline) <= 70, verdict.headline
         assert not re.search(r"\b[a-z]+_[a-z0-9_]+\b", text), text
 
 
@@ -198,13 +199,15 @@ def test_results_dock_shows_banner(qtbot):
     page = dock.tool_pages[dock.counts]
     assert dock.current_tool() is dock.counts
     assert page.banner.isVisibleTo(dock) and page.veil.isVisibleTo(dock)
-    assert "Not available:" in page.banner.label.text()
-    assert "To use it:" in page.banner.label.text()
+    banner = page.banner.label.text()
+    assert "Not available" in banner and "only photodiodes" in banner and "To use it:" in banner
+    assert "classical power" in page.banner.toolTip()
     assert page.banner.animation.state() == page.banner.animation.State.Running
     tip = dock.tabs.tabToolTip(dock.tabs.indexOf(dock.counts))
     assert "Not available:" in tip
     assert dock.tabs.tabText(dock.tabs.indexOf(dock.counts)) == "Rate counts"
-    assert page.scroll.widget() is dock.counts and page.scroll.widgetResizable()
+    assert page.scroll.widget() is page.body and page.scroll.widgetResizable()
+    assert dock.counts.parent() is page.body and page.banner.parent() is page.body
     row = TASKS.index("Source characterisation")
     assert dock.task_list.item(row).toolTip().startswith("Not available:")
     assert dock.task_list.item(row).text() == "Source characterisation"

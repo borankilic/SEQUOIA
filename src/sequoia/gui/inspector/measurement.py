@@ -48,7 +48,7 @@ LABELS = {
     "accidentals": "Accidental estimator",
     "dead_time": "Dead-time model",
     "pulse_clock": "Pulse clock (tag analysis)",
-    "channels": "Detector -> tagger channel",
+    "channels": "Detector → tagger channel",
     "centers": "Centres per analysis",
     "conditions": "Heralding conditions",
 }

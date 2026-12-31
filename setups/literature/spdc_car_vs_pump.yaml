@@ -1,11 +1,11 @@
 name: SPDC brightness, CAR and multi-pair noise versus pump power
-description: >
-  Scaling check for a CW SPDC pair source (P. G. Kwiat et al., Phys. Rev. Lett. 75, 4337 (1995);
-  A. Fedrizzi et al., Opt. Express 15, 15377 (2007)). 405 nm CW pump, 10 mm type-II PPKTP, PBS,
-  two SMF-coupled SPADs, 1 ns coincidence window. Expected below detector saturation: singles and
-  true coincidences linear in pump power, accidentals S_a S_b W quadratic, so CAR = C/ACC scales as
-  1/P; in the Gaussian engine (window 1/dnu) CAR ~ 1/mu at low mu and tends to 0 (car_total -> 1)
-  at high gain.
+description: >-
+  Scaling check for a CW SPDC pair source (P. G. Kwiat et al., Phys. Rev. Lett. 75, 4337 (1995); A.
+  Fedrizzi et al., Opt. Express 15, 15377 (2007)). 405 nm CW pump, 10 mm type-II PPKTP, PBS, two
+  SMF-coupled SPADs, 1 ns coincidence window. Expected below detector saturation: singles and true
+  coincidences grow linearly with pump power and accidentals (S₁·S₂·W) quadratically, so CAR = C/ACC
+  scales as 1/P; in the Gaussian engine (window 1/Δν) CAR ≈ 1/µ at low mean pair number µ and tends
+  to 0 (total CAR → 1) at high gain.
 instances:
   - {id: pump, part: sources/laser_405_cw, position: [0, 0]}
   - {id: pump_lens, part: freespace/lens_f200mm, position: [5, 0]}

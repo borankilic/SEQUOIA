@@ -22,3 +22,26 @@ def wavelength_color(wavelength_m: float) -> QColor:
         r, g, b, f = 0.55, 0.0, 0.0, 1.0
     # darken so that yellow-green stays visible on a light canvas
     return QColor.fromRgbF(r * f * 0.85, g * f * 0.75, b * f * 0.9)
+
+
+def _luminance(c: QColor) -> float:
+    def lin(v: float) -> float:
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF())
+
+
+def contrast(a: QColor, b: QColor) -> float:
+    la, lb = sorted((_luminance(a), _luminance(b)))
+    return (lb + 0.05) / (la + 0.05)
+
+
+def readable_on(color: QColor, background: QColor, ratio: float = 3.0) -> QColor:
+    h, sat, light, _a = color.getHslF()
+    h = max(h, 0.0)
+    step = 0.02 if _luminance(background) < 0.18 else -0.02
+    out = QColor(color)
+    while contrast(out, background) < ratio and 0.0 < light < 1.0:
+        light = min(1.0, max(0.0, light + step))
+        out = QColor.fromHslF(h, sat, light)
+    return out

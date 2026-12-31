@@ -1,13 +1,12 @@
 name: Malus' law and wave-plate polarization rotation
-description: >
-  Classical polarization optics (E. Hecht, Optics, 5th ed., ch. 8; Malus 1809). A 780 nm laser
-  (H, extinction 1000) passes zero-order 780 nm half- and quarter-wave plates and a polarizer at
-  0 deg. Expected: a HWP at theta rotates H to 2 theta, so the detected power follows
-  cos^2(2 theta) (with the floors set by the laser and polarizer extinction ratios); with the QWP
-  fast axis on the polarization nothing changes; H through a QWP at +45 deg is circular,
-  R = (H - iV)/sqrt2 in the convention of docs/conventions.md (S3 = -1), and half the power
-  passes the polarizer. The plates are made ideal (no lambda/300 retardance error, unit
-  transmission) by overrides.
+description: >-
+  Classical polarization optics (E. Hecht, Optics, 5th ed., ch. 8; Malus 1809). A 780 nm laser (H,
+  extinction 1000) passes zero-order 780 nm half- and quarter-wave plates and a polarizer at 0°.
+  Expected: a HWP at θ rotates H to the angle 2θ, so the detected power follows cos²(2θ) (with
+  floors set by the laser and polarizer extinction ratios); with the QWP fast axis along the
+  polarization nothing changes; H through a QWP at +45° becomes circular, R = (H − iV)/√2 in
+  SEQUOIA's polarization convention (S₃ = −1), and half the power passes the polarizer. The plates
+  are made ideal (no λ/300 retardance error, unit transmission) by overrides.
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: hwp, part: polarization/hwp_780_zero_order, position: [6, 0], settings: {angle: 0 deg}, overrides: {retardance_error: 0, transmission: 1}}

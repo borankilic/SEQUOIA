@@ -151,12 +151,19 @@ class MainWindow(QMainWindow):
         self.results_dock = self._dock(
             self.results, "Results", "dock_results", Qt.DockWidgetArea.BottomDockWidgetArea
         )
-        self.palette.setMinimumWidth(260)
-        self.inspector.setMinimumWidth(330)
+        self.palette.setMinimumWidth(200)
+        self.inspector.setMinimumWidth(280)
         self.results.setMinimumHeight(110)
+        self._layout_restored = False
         self.resize(1500, 920)
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [330, 400], Qt.Horizontal)
-        self.resizeDocks([self.results_dock], [300], Qt.Vertical)
+        self._default_dock_sizes()
+
+    def _default_dock_sizes(self) -> None:
+        w, h = self.width(), self.height()
+        left = int(min(330, max(200, 0.19 * w)))
+        right = int(min(420, max(280, 0.26 * w)))
+        self.resizeDocks([self.palette_dock, self.inspector_dock], [left, right], Qt.Horizontal)
+        self.resizeDocks([self.results_dock], [int(min(320, max(200, 0.33 * h)))], Qt.Vertical)
 
     def _action(self, text, slot, shortcut=None, checkable=False, checked=False) -> QAction:
         action = QAction(text, self)
@@ -407,6 +414,8 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if not self._fitted:
             self._fitted = True
+            if not self._layout_restored:
+                self._default_dock_sizes()
             self.hint.setGeometry(self.view.viewport().rect())
             QTimer.singleShot(0, self.view.fit_to_content)
 
@@ -652,8 +661,7 @@ class MainWindow(QMainWindow):
         self.restoreState(self._default_state)
         for dock in (self.palette_dock, self.inspector_dock, self.results_dock):
             dock.show()
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [320, 340], Qt.Horizontal)
-        self.resizeDocks([self.results_dock], [230], Qt.Vertical)
+        self._default_dock_sizes()
 
     def _ask_discard(self, _window) -> str:
         box = QMessageBox(self)
@@ -905,7 +913,7 @@ class MainWindow(QMainWindow):
         if geometry is not None:
             self.restoreGeometry(geometry)
         if state is not None:
-            self.restoreState(state)
+            self._layout_restored = bool(self.restoreState(state))
         snap = self.settings.value("canvas/snap", True)
         snap = snap if isinstance(snap, bool) else str(snap).lower() != "false"
         self.act_snap.setChecked(snap)

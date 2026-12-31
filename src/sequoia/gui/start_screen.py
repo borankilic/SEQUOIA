@@ -289,11 +289,22 @@ def elide_lines(text: str, metrics: QFontMetrics, width: int, lines: int) -> lis
 
 
 class ElidedLabel(QLabel):
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+    def __init__(self, text: str = "", parent: QWidget | None = None, lines: int = 1) -> None:
         super().__init__(parent)
         self.full_text = text
+        self.lines = lines
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setText(text)
+        if lines > 1:
+            self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if self.lines > 1 and event.type() in (
+            QEvent.Type.FontChange,
+            QEvent.Type.StyleChange,
+        ):
+            self._elide()
 
     def set_full_text(self, text: str) -> None:
         self.full_text = text
@@ -307,9 +318,22 @@ class ElidedLabel(QLabel):
         self._elide()
 
     def _elide(self) -> None:
-        elided = self.fontMetrics().elidedText(
-            self.full_text, Qt.TextElideMode.ElideRight, max(0, self.width())
-        )
+        if self.lines > 1:
+            height = self.lines * self.fontMetrics().lineSpacing() + 2
+            if self.minimumHeight() != height or self.maximumHeight() != height:
+                self.setFixedHeight(height)
+            elided = "\n".join(
+                elide_lines(self.full_text, self.fontMetrics(), max(1, self.width()), self.lines)
+            )
+            if elided.replace("\n", " ") == self.full_text:
+                if elided != self.text():
+                    self.setText(elided)
+                self.setToolTip("")
+                return
+        else:
+            elided = self.fontMetrics().elidedText(
+                self.full_text, Qt.TextElideMode.ElideRight, max(0, self.width())
+            )
         if elided != self.text():
             self.setText(elided)
         self.setToolTip(self.full_text if elided != self.full_text else "")
@@ -403,7 +427,7 @@ class TaskButton(QPushButton):
         self.label = QLabel(label, self)
         self.label.setObjectName("taskLabel")
         detail_text = detail[:1].upper() + detail[1:]
-        self.detail = ElidedLabel(detail_text, self)
+        self.detail = ElidedLabel(detail_text, self, lines=2)
         self.detail.setObjectName("muted")
         layout.addWidget(self.label)
         layout.addWidget(self.detail)

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pyqtgraph as pg
@@ -306,3 +307,68 @@ def test_panel_readable_in_small_dock(themed, qtbot, lib_copy, name, size, long_
     assert problems_in_every_tab(area, panel, lambda: qtbot.wait(30)) == []
     if hasattr(panel, "shutdown"):
         panel.shutdown()
+
+
+@pytest.mark.parametrize("name", [n for n in NAMES if n != "library"])
+def test_flow_layout_panel_deletes_cleanly(qtbot, lib_copy, name):
+    import shiboken6
+    from PySide6.QtWidgets import QApplication
+
+    panel = _panels(lib_copy)[name]()
+    panel.resize(480, 280)
+    panel.show()
+    qtbot.waitExposed(panel)
+    layouts = panel.findChildren(FlowLayout)
+    assert layouts
+    if hasattr(panel, "shutdown"):
+        panel.shutdown()
+    shiboken6.delete(panel)
+    QApplication.processEvents()
+    for layout in layouts:
+        assert not shiboken6.isValid(layout)
+        layout.invalidate()
+
+
+def test_app_with_flow_layouts_exits_cleanly(tmp_path):
+    import subprocess
+    import sys
+
+    script = tmp_path / "run.py"
+    script.write_text(
+        f"""
+import os, time
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from pathlib import Path
+from PySide6.QtCore import QSettings
+from sequoia.gui import app as gui_app
+from sequoia.gui.main_window import MainWindow
+from sequoia.library.store import Library
+app = gui_app.application()
+root = Path({str(ROOT)!r})
+w = MainWindow(Library(root / "library"), root / "templates/hom.yaml",
+               settings=QSettings({str(tmp_path / "s.ini")!r}, QSettings.Format.IniFormat))
+w.confirm_discard = lambda x: "discard"
+w.resize(1100, 700)
+w.show()
+end = time.time() + 60
+while time.time() < end and (w.results.outcome is None or w.controller.busy):
+    app.processEvents()
+    time.sleep(0.02)
+for tool in list(w.results.tools.values()):
+    w.results.show_tool(tool)
+    for _ in range(10):
+        app.processEvents()
+print("done", flush=True)
+"""
+    )
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", str(script)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+    )
+    assert "done" in result.stdout, result.stderr[-2000:]
+    assert result.returncode == 0, result.stderr[-2000:]
+    for marker in ("Traceback", "already deleted", "Fatal Python error"):
+        assert marker not in result.stderr, result.stderr[-2000:]

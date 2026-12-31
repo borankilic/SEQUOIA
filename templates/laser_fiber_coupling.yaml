@@ -1,8 +1,8 @@
 name: Laser to fiber coupling
-description: >
-  780 nm laser, 2:1 telescope (mode matching), two mirrors, fiber coupler (free space -> fiber),
-  2 m SMF, fiber collimator (fiber -> free space), photodiode. The collimated output waist is
-  lambda f / (pi w_fiber), about 1.1 mm for f = 11 mm.
+description: >-
+  780 nm laser, 2:1 telescope (mode matching), two mirrors, fiber coupler (free space → fiber), 2 m
+  SMF, fiber collimator (fiber → free space), photodiode. The collimated output waist is λf / (π w),
+  with w the fiber mode radius: about 1.1 mm for f = 11 mm.
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: tele1, part: freespace/lens_f50mm, position: [5, 0]}

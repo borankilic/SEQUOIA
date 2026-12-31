@@ -75,9 +75,9 @@ def test_instance_header_and_settings(qtbot, doc, panel):
     doc.undo_stack.undo()
     assert doc.setup.instances[0].settings == {}
     assert not row.is_set
-    assert row.editor.text() == "0 deg"
+    assert row.editor.text() == "0°"
     doc.undo_stack.redo()
-    assert row.editor.text() == "45 deg"
+    assert row.editor.text() == "45°"
 
 
 def test_invalid_text_leaves_document_untouched(qtbot, doc, panel):
@@ -290,8 +290,12 @@ def test_placement_edits(qtbot, doc, panel):
     form = panel.form
     form.placement["rotation"].editor.spin.setValue(30.0)
     assert doc.setup.instances[0].rotation == 30.0
-    form.placement["flipped"].editor.check.setChecked(True)
+    form.flip_box.setChecked(True)
     assert doc.setup.instances[0].flipped
+    doc.undo_stack.undo()
+    assert not panel.form.flip_box.isChecked()
+    panel.form.flip_box.setChecked(True)
+    form = panel.form
     form.placement["y"].editor.spin.setValue(5.5)
     assert doc.setup.instances[0].position == [1.0, 5.5]
 

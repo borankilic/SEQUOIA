@@ -1,8 +1,9 @@
 name: CHSH with a product state (local bound)
-description: >
+description: >-
   Control for the CHSH test (Clauser, Horne, Shimony and Holt, Phys. Rev. Lett. 23, 880 (1969)): the
-  phi+ source of chsh_bell is followed by an H polarizer in each arm, which leaves the separable
-  state |HH>. Expected E(a, b) = cos 2a cos 2b and, at the standard settings, |S| = sqrt2 <= 2.
+  Φ⁺ source of the CHSH Bell test is followed by an H polarizer in each arm, which leaves the
+  separable state |HH⟩. Expected E(a, b) = cos 2a · cos 2b and, at the standard settings, |S| = √2 ≤
+  2.
 instances:
   - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0], overrides: {visibility: 0.97}}
   - {id: pol_a, part: polarization/polarizer_glan_taylor, position: [4, -5], settings: {angle: 0 deg}}

@@ -1,11 +1,11 @@
 name: Mach-Zehnder fringe visibility and source coherence
-description: >
-  Classical first-order coherence (L. Mandel and E. Wolf, Optical Coherence and Quantum Optics,
-  ch. 4; M. Born and E. Wolf, Principles of Optics, ch. 10). A 780 nm laser with a Lorentzian
-  linewidth of 100 GHz drives a Mach-Zehnder interferometer; changing the length of link a2 sets
-  the path difference dL. Expected fringe visibility |gamma(tau)| = exp(-pi dnu tau), tau = dL / c
-  (0.351 at 1 mm, 0.043 at 3 mm); for a transform-limited Gaussian pulse of intensity FWHM T,
-  |gamma(tau)| = exp(-ln2 tau^2 / T^2).
+description: >-
+  Classical first-order coherence (L. Mandel and E. Wolf, Optical Coherence and Quantum Optics, ch.
+  4; M. Born and E. Wolf, Principles of Optics, ch. 10). A 780 nm laser with a Lorentzian linewidth
+  of 100 GHz drives a Mach-Zehnder interferometer; changing the length of link a2 sets the path
+  difference ΔL. Expected fringe visibility |γ(τ)| = exp(−π Δν τ) with τ = ΔL / c (0.351 at 1 mm,
+  0.043 at 3 mm); for a transform-limited Gaussian pulse of intensity FWHM T, |γ(τ)| = exp(−ln 2 ·
+  τ² / T²).
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0], overrides: {linewidth: 100 GHz}}
   - {id: bs1, part: freespace/beamsplitter_50_50, position: [6, 0]}

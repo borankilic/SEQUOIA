@@ -31,6 +31,7 @@ class _Ctx:
         self.w = px / s
         self.detail = px >= 1.2
         self.alt = _alpha(accent, 150)
+        self.ports: tuple[float, list[float]] | None = None
 
     def pen(self, c: QColor | None = None, k: float = 1.0, dash: bool = False) -> QPen:
         pen = QPen(c or self.color, self.w * k)
@@ -480,9 +481,11 @@ def _snspd(k: _Ctx):
 @_icon("TimeTagger")
 def _tagger(k: _Ctx):
     k.ellipse(0.25, 0, 0.6, 0.6, _alpha(k.color, 25))
-    k.line(-0.45, -0.62, -0.45, 0.62, k.color, 1.1)
-    for y in (-0.5, -0.17, 0.17, 0.5):
-        k.line(-0.95, y, -0.45, y, k.accent, 1.1)
+    left, ys = k.ports if k.ports else (-0.95, [-0.5, -0.17, 0.17, 0.5])
+    top, bottom = min(-0.62, min(ys) - 0.12), max(0.62, max(ys) + 0.12)
+    k.line(-0.45, top, -0.45, bottom, k.color, 1.1)
+    for y in ys:
+        k.line(left, y, -0.45, y, k.accent, 1.1)
     n = 12 if k.detail else 4
     for i in range(n):
         a = 2 * math.pi * i / n
@@ -591,6 +594,7 @@ def paint_icon(
     color: QColor,
     accent: QColor | None = None,
     fiber: bool = False,
+    ports: list[float] | None = None,
 ) -> None:
     size = min(rect.width(), rect.height())
     if size <= 0:
@@ -604,6 +608,9 @@ def paint_icon(
         painter.scale(s, s)
         tone = QColor(accent) if accent is not None else _alpha(QColor(color), 160)
         k = _Ctx(painter, QColor(color), tone, fiber, px, s)
+        if ports:
+            c = rect.center()
+            k.ports = ((rect.left() - c.x()) / s, [(y - c.y()) / s for y in ports])
         _DRAWERS.get(type_name, _generic)(k)
     finally:
         painter.restore()

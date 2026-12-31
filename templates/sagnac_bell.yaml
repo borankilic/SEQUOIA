@@ -1,18 +1,18 @@
 name: Sagnac polarization-entangled source with CHSH analyzers
-description: >
-  Type-II PPKTP Sagnac source (30 mm, 405 nm -> 810 + 810 nm) followed by a polarization analyser
-  per photon. In the lab the 405 nm pump is set to diagonal polarization by a HWP at 22.5 deg,
-  passes a dichroic mirror and is split by a dual-wavelength PBS into the clockwise (H) and
-  counter-clockwise (V) directions of a loop of two mirrors with a dual-wavelength HWP at 45 deg;
-  the crystal sits at the loop centre and the PBS recombines both directions, giving
-  (|H_s V_i> + e^(i phi)|V_s H_i>)/sqrt2 (psi). The signal leaves the free PBS port, the idler
-  returns towards the pump and is separated by the dichroic mirror. SEQUOIA simulates
-  feed-forward networks only (a loop traversed in both directions is not drawn), so the loop is
-  the EntangledPairSource block: its bandwidth (0.19 nm) and brightness follow from the 30 mm
-  crystal model, visibility 0.98 is a typical measured value. Each arm: long-pass pump block,
-  3 nm band-pass, HWP + QWP + PBS analyser, both PBS outputs fiber-coupled to single-photon
-  detectors. A HWP at angle h analyses linear polarization at 2h; for psi- the CHSH settings are
-  HWP (0, 22.5) on A and (11.25, 33.75) on B.
+description: >-
+  Type-II PPKTP Sagnac source (30 mm, 405 nm → 810 + 810 nm) followed by a polarization analyser per
+  photon. In the lab the 405 nm pump is set to diagonal polarization by a HWP at 22.5°, passes a
+  dichroic mirror and is split by a dual-wavelength PBS into the clockwise (H) and counter-clockwise
+  (V) directions of a loop of two mirrors with a dual-wavelength HWP at 45°; the crystal sits at the
+  loop centre and the PBS recombines both directions, giving the Ψ-type state (|H,V⟩ + eⁱᵠ|V,H⟩)/√2
+  (signal, idler). The signal leaves the free PBS port; the idler returns towards the pump and is
+  separated by the dichroic mirror. SEQUOIA simulates feed-forward networks only (a loop traversed
+  in both directions cannot be drawn), so the loop is drawn as one entangled-pair source block: its
+  bandwidth (0.19 nm) and brightness follow from the 30 mm crystal model, and its visibility 0.98 is
+  a typical measured value. Each arm: long-pass pump block, 3 nm band-pass, HWP + QWP + PBS
+  analyser, both PBS outputs fiber-coupled to single-photon detectors. A HWP at angle h analyses
+  linear polarization at 2h; for Ψ⁻ the CHSH settings are HWP (0°, 22.5°) on A and (11.25°, 33.75°)
+  on B.
 instances:
   - id: sagnac
     part: nonlinear/entangled_810_generic

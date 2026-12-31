@@ -1,9 +1,12 @@
+import atexit
 import math
 import re
+import weakref
 from collections.abc import Callable, Sequence
 
 import numpy as np
 import pyqtgraph as pg
+import shiboken6
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QIntValidator, QKeySequence, QPainter
 from PySide6.QtWidgets import (
@@ -28,6 +31,18 @@ ROWS_SHOWN = 500
 MAX_COLUMN = 240
 _COND = re.compile(r"^\s*(\d+)\s*(==|=|!=|>=|<=|>|<)\s*(\d+)\s*$")
 _NAMED = re.compile(r"^\s*([A-Za-z_][\w.]*)\s*(==|=|!=|>=|<=|>|<)\s*(\d+)\s*$")
+_FLOW_LAYOUTS: "weakref.WeakSet[FlowLayout]" = weakref.WeakSet()
+
+
+def release_flow_layouts() -> None:
+    for layout in list(_FLOW_LAYOUTS):
+        if shiboken6.isValid(layout):
+            layout._items.clear()
+            shiboken6.delete(layout)
+    _FLOW_LAYOUTS.clear()
+
+
+atexit.register(release_flow_layouts)
 
 
 class FlowLayout(QLayout):
@@ -37,6 +52,7 @@ class FlowLayout(QLayout):
         self._h, self._v = spacing
         self._hfw: tuple[int, int] | None = None
         self.setContentsMargins(*margins)
+        _FLOW_LAYOUTS.add(self)
 
     def add(self, *widgets: QWidget) -> QWidget:
         if len(widgets) == 1:
@@ -76,7 +92,8 @@ class FlowLayout(QLayout):
 
     def invalidate(self) -> None:
         self._hfw = None
-        super().invalidate()
+        if shiboken6.isValid(self):
+            super().invalidate()
 
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)

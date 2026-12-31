@@ -1,13 +1,13 @@
 name: polarization-entanglement (Bell/CHSH) measurement
-description: >
-  A polarization-entangled source (|phi+>, visibility 0.97) sends the signal to analyser A and the
-  idler to analyser B. Each analyser is a half-wave plate, a quarter-wave plate and a PBS; both PBS
-  outputs go through fiber couplers and single-mode fibers to SNSPDs, so all four outcomes are
-  recorded (tagger channels 1,2 = A transmitted/reflected, 3,4 = B transmitted/reflected).
-  A half-wave plate at angle h analyses linear polarization at 2h from H. Here a = 0 deg (HWP 0)
-  and b = 22.5 deg (HWP 11.25 deg); the quarter-wave plates are at 0. Sweeping the four CHSH
-  settings (a, a', b, b') = (0, 45, 22.5, 67.5) deg gives S = 2 sqrt(2) V.
-  All parts are generic placeholders; replace them with the lab's measured parts.
+description: >-
+  A polarization-entangled source (|Φ⁺⟩, visibility 0.97) sends the signal photon to analyser A and
+  the idler to analyser B. Each analyser is a half-wave plate, a quarter-wave plate and a PBS; both
+  PBS outputs go through fiber couplers and single-mode fibers to SNSPDs, so all four outcomes are
+  recorded (tagger channels 1 and 2 = A transmitted and reflected, 3 and 4 = B transmitted and
+  reflected). A half-wave plate at angle h analyses linear polarization at 2h from H. Here a = 0°
+  (HWP at 0°) and b = 22.5° (HWP at 11.25°); the quarter-wave plates are at 0°. Sweeping the four
+  CHSH settings (a, a′, b, b′) = (0°, 45°, 22.5°, 67.5°) gives S = 2√2·V. All parts are generic
+  placeholders; replace them with the lab's measured parts.
 instances:
   - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0], overrides: {visibility: 0.97}}
   - {id: hwp_a, part: polarization/hwp_810, position: [6, -4], settings: {angle: 0 deg}}

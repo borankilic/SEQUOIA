@@ -9,11 +9,13 @@ from sequoia.gui.canvas.items import (
     CELL,
     HIDE_ALL_TEXT_BELOW,
     font,
+    font_scale,
     label_visible,
     mix,
     severity_color,
 )
 from sequoia.gui.canvas.routing import rounded_path, route_link
+from sequoia.gui.colors import readable_on
 
 WIRE_ALPHA = 0.7
 
@@ -66,19 +68,28 @@ class LinkLabel(QGraphicsItem):
             self.text, self.italic = text, italic
             self.update()
 
+    def _name(self) -> str:
+        return "label_italic" if self.italic else "label"
+
     def _font(self):
-        zoom = getattr(self.parentItem().canvas, "zoom", 1.0)
-        return font("label_italic" if self.italic else "label", zoom)
+        return font(self._name())
+
+    def _zoom(self) -> float:
+        return getattr(self.parentItem().canvas, "zoom", 1.0)
+
+    def shown(self) -> bool:
+        zoom = self._zoom()
+        return zoom >= HIDE_ALL_TEXT_BELOW and label_visible(self._name(), zoom)
 
     def boundingRect(self) -> QRectF:
         fm = QFontMetricsF(self._font())
-        w = fm.horizontalAdvance(self.text) + 10
-        h = fm.height() + 2
+        k = font_scale(self._name(), self._zoom())
+        w = fm.horizontalAdvance(self.text) * k + 10
+        h = fm.height() * k + 2
         return QRectF(-w / 2, -h / 2, w, h)
 
     def paint(self, painter: QPainter, option, widget=None) -> None:
-        zoom = getattr(self.parentItem().canvas, "zoom", 1.0)
-        if zoom < HIDE_ALL_TEXT_BELOW or not label_visible("label", zoom):
+        if not self.shown():
             return
         tk = theme.current()
         painter.setRenderHint(QPainter.Antialiasing)
@@ -88,9 +99,17 @@ class LinkLabel(QGraphicsItem):
         painter.setBrush(bg)
         r = self.boundingRect()
         painter.drawRoundedRect(r, 4, 4)
+        k = font_scale(self._name(), self._zoom())
+        painter.save()
+        painter.scale(k, k)
         painter.setFont(self._font())
         painter.setPen(QColor(tk["text_muted"]))
-        painter.drawText(r, Qt.AlignCenter, self.text)
+        painter.drawText(
+            QRectF(r.left() / k, r.top() / k, r.width() / k, r.height() / k),
+            Qt.AlignCenter,
+            self.text,
+        )
+        painter.restore()
 
 
 class LinkItem(QGraphicsItem):
@@ -160,7 +179,8 @@ class LinkItem(QGraphicsItem):
         stroker = QPainterPathStroker()
         stroker.setWidth(10)
         out = stroker.createStroke(self.path)
-        out.addRect(self._label_rect())
+        if self.label.shown():
+            out.addRect(self._label_rect())
         return out
 
     def boundingRect(self) -> QRectF:
@@ -194,8 +214,7 @@ class LinkItem(QGraphicsItem):
         if info is not None and self.link.kind != "cable" and info.color is not None:
             if info.power_w > 0 or (info.photons_hz or 0) > 0:
                 tinted = mix(QColor(info.color), QColor(tk["text_muted"]), 0.3)
-                tinted.setAlphaF(0.9)
-                color = tinted
+                color = readable_on(tinted, QColor(tk["canvas"]), 3.5)
         painter.setBrush(Qt.NoBrush)
         marked = severity_color(self.canvas.highlights.get(self.link_id))
         if marked is not None:

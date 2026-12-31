@@ -53,22 +53,26 @@ _FONT_SPECS = {
     "type": (10, False, False),
     "id": (11, True, False),
     "port": (9, False, False),
+    "probe": (9, False, False),
     "label": (10, False, False),
     "label_italic": (10, False, True),
 }
 _FONTS: dict = {}
 
 
-MIN_LABEL_PIXELS = 6.0
+MIN_LABEL_PIXELS = 9.0
 HIDE_ALL_TEXT_BELOW = 0.3
+_MAX_TEXT_SCALE = {"id": 1.6, "label": 1.4, "label_italic": 1.4, "probe": 1.6}
 
 
 def font_scale(name: str, zoom: float) -> float:
-    return 1.0
+    base = _FONT_SPECS[name][0]
+    need = MIN_LABEL_PIXELS / (base * max(zoom, 1e-6))
+    return min(_MAX_TEXT_SCALE.get(name, 1.0), max(1.0, need))
 
 
 def label_visible(name: str, zoom: float) -> bool:
-    return _FONT_SPECS[name][0] * zoom >= MIN_LABEL_PIXELS
+    return _FONT_SPECS[name][0] * font_scale(name, zoom) * zoom >= MIN_LABEL_PIXELS - 1e-6
 
 
 def font(name: str, zoom: float = 1.0) -> QFont:
@@ -175,6 +179,7 @@ class ComponentItem(QGraphicsItem):
         self._port_states: dict[str, str] = {}
         self._hints: dict[str, str] = {}
         self._hover_port: str | None = None
+        self._hovered = False
         self._cube: dict[str, str] | None = None
         self._local: dict[str, tuple[float, float, float, float]] = {}
         self._w = 2 * CELL
@@ -277,21 +282,37 @@ class ComponentItem(QGraphicsItem):
         d = self.port_inward(name)
         return (-round(d.x()), -round(d.y()))
 
+    def _wired(self, side: tuple[int, int]) -> list[str]:
+        ends = getattr(self.canvas, "connected_endpoints", None)
+        connected = ends() if ends is not None and getattr(self.canvas, "document", None) else set()
+        return [
+            n
+            for n in self._local
+            if self._outward(n) == side and f"{self.instance_id}.{n}" in connected
+        ]
+
     def _label_rect(self) -> tuple[QRectF, Qt.AlignmentFlag]:
         body = self._body_path().boundingRect()
-        width = max(body.width(), 2.4 * CELL)
+        width = max(body.width() + CELL, 2.4 * CELL)
         h = self.LABEL_HEIGHT
         cx = body.center().x()
-        downs = [self.port_offset(n).x() for n in self._local if self._outward(n) == (0, 1)]
+        gap_below = 7.0 if any(self._outward(n) == (0, 1) for n in self._local) else 4.0
+        gap_above = 7.0 if any(self._outward(n) == (0, -1) for n in self._local) else 4.0
+        downs = self._wired((0, 1))
         if not downs:
-            return QRectF(cx - width / 2, body.bottom() + 4, width, h), Qt.AlignHCenter
-        if not any(self._outward(n) == (0, -1) for n in self._local):
-            return QRectF(cx - width / 2, body.top() - 4 - h, width, h), Qt.AlignHCenter
-        left = max(downs) + 7
-        return QRectF(left, body.bottom() + 4, width, h), Qt.AlignLeft
+            return QRectF(cx - width / 2, body.bottom() + gap_below, width, h), Qt.AlignHCenter
+        if not self._wired((0, -1)):
+            return QRectF(cx - width / 2, body.top() - gap_above - h, width, h), Qt.AlignHCenter
+        left = max(self.port_offset(n).x() for n in downs) + 8
+        return QRectF(left, body.bottom() + gap_below, width, h), Qt.AlignLeft
+
+    def _port_names_shown(self) -> bool:
+        return self._cube is None or self.isSelected() or self._hovered
 
     def boundingRect(self) -> QRectF:
         rect = self._body_path().boundingRect().adjusted(-12, -12, 12, 12)
+        if self._cube is not None and self._port_names_shown():
+            rect = rect.adjusted(-48, -8, 48, 8)
         return rect.united(self._label_rect()[0].adjusted(0, -2, 0, 4))
 
     def shape(self) -> QPainterPath:
@@ -318,10 +339,17 @@ class ComponentItem(QGraphicsItem):
             )
         super().hoverMoveEvent(event)
 
+    def hoverEnterEvent(self, event) -> None:
+        self.prepareGeometryChange()
+        self._hovered = True
+        self.update()
+        super().hoverEnterEvent(event)
+
     def hoverLeaveEvent(self, event) -> None:
-        if self._hover_port is not None:
-            self._hover_port = None
-            self.update()
+        self.prepareGeometryChange()
+        self._hovered = False
+        self._hover_port = None
+        self.update()
         super().hoverLeaveEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
@@ -329,6 +357,8 @@ class ComponentItem(QGraphicsItem):
 
     def itemChange(self, change, value):
         canvas = self.canvas
+        if change == QGraphicsItem.ItemSelectedChange:
+            self.prepareGeometryChange()
         if change == QGraphicsItem.ItemPositionChange and canvas is not None and canvas.snap:
             step = SNAP_CELLS * CELL
             return QPointF(snap_value(value.x(), step), snap_value(value.y(), step))
@@ -358,9 +388,24 @@ class ComponentItem(QGraphicsItem):
         else:
             inset = max(gutter + 3.0, 4.0)
             rect = QRectF(-self._w / 2 + inset, -self._h / 2 + 3, self._w - 2 * inset, self._h - 6)
+        ports = None
+        if name == "TimeTagger":
+            ports = [
+                self._local[p.name][1]
+                for p in self.ports
+                if p.direction == PortDirection.IN and p.name in self._local
+            ]
         painter.save()
         painter.setTransform(QTransform(m11, m12, m21, m22, 0, 0), True)
-        paint_icon(painter, name, rect, color=color, accent=accent, fiber=name.startswith("Fiber"))
+        paint_icon(
+            painter,
+            name,
+            rect,
+            color=color,
+            accent=accent,
+            fiber=name.startswith("Fiber"),
+            ports=ports,
+        )
         painter.restore()
 
     def _paint_label(self, painter: QPainter, text_color: QColor, muted: QColor) -> None:
@@ -368,34 +413,45 @@ class ComponentItem(QGraphicsItem):
         if zoom < HIDE_ALL_TEXT_BELOW or not label_visible("id", zoom):
             return
         rect, align = self._label_rect()
+        k = font_scale("id", zoom)
         fm_i = QFontMetricsF(font("id"))
         fm_t = QFontMetricsF(font("type"))
         lines = [(self.display_name, font("id"), fm_i, text_color)]
         if label_visible("type", zoom) and zoom >= 0.9:
             lines.append((self.type_label, font("type"), fm_t, muted))
-        total = sum(fm.height() for _t, _f, fm, _c in lines)
+        total = sum(fm.height() for _t, _f, fm, _c in lines) * k
         above = rect.bottom() < self._body_path().boundingRect().top()
-        y = rect.bottom() - total if above else rect.top()
+        y = (rect.bottom() - total if above else rect.top()) / k
+        width = rect.width() / k
+        painter.save()
+        painter.scale(k, k)
         for text, f, fm, color in lines:
             painter.setFont(f)
             painter.setPen(color)
             painter.drawText(
-                QRectF(rect.left(), y, rect.width(), fm.height()),
+                QRectF(rect.left() / k, y, width, fm.height()),
                 align | Qt.AlignTop,
-                fm.elidedText(text, Qt.ElideRight, rect.width()),
+                fm.elidedText(text, Qt.ElideRight, width),
             )
             y += fm.height()
+        painter.restore()
 
     def _paint_port_text(self, painter, name, p, d, fm, ang) -> None:
         text = port_label(name)
         tw, th = fm.horizontalAdvance(text), fm.height()
         if self._cube is not None and self.rotation_deg % 90 == 0:
             if abs(d.x()) > 0.5:
-                x = p.x() + d.x() * 5 - (tw if d.x() < 0 else 0)
-                rect = QRectF(x, p.y() - 4 - th, tw, th)
+                x = p.x() - d.x() * 8 - (tw if d.x() > 0 else 0)
+                rect = QRectF(x, p.y() - 3 - th, tw, th)
             else:
-                y = p.y() + d.y() * 4 - (th if d.y() < 0 else 0)
-                rect = QRectF(p.x() + 5, y, tw, th)
+                rect = QRectF(p.x() + 8, p.y() - th / 2, tw, th)
+            back = QColor(theme.current()["canvas"])
+            back.setAlpha(225)
+            painter.save()
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(back)
+            painter.drawRoundedRect(rect.adjusted(-2, 0, 2, 0), 3, 3)
+            painter.restore()
             painter.drawText(rect, Qt.AlignCenter, text)
             return
         t = (math.cos(math.radians(ang)), math.sin(math.radians(ang)))
@@ -426,7 +482,7 @@ class ComponentItem(QGraphicsItem):
             painter.setPen(QPen(ring, 1.5))
             painter.setBrush(Qt.NoBrush)
             painter.drawPath(halo.simplified())
-        pen = QPen(QColor(tk["border"]), 1.0)
+        pen = QPen(QColor(tk.get("card_border", tk["border"])), 1.0)
         if not self.valid:
             pen = QPen(QColor(tk["error"]), 1.2, Qt.DashLine)
         painter.setPen(pen)
@@ -449,6 +505,7 @@ class ComponentItem(QGraphicsItem):
             if show_ports
             and p.name in self._local
             and self._shows_label(p.name)
+            and self._port_names_shown()
             and fm_p.horizontalAdvance(port_label(p.name)) <= self._w / 2 - 6
         ]
         side = max([fm_p.horizontalAdvance(port_label(n)) for n in shown] or [0.0])
@@ -506,19 +563,61 @@ class ProbeItem(QGraphicsItem):
         self.label = humanize_id(probe_id)
         self.setToolTip(f"{self.label}\nProbe on a link. Double-click to edit.")
 
+    def _candidates(self) -> list[QRectF]:
+        zoom = self.canvas.zoom
+        if zoom < HIDE_ALL_TEXT_BELOW or not label_visible("probe", zoom):
+            return []
+        k = font_scale("probe", zoom)
+        fm = QFontMetricsF(font("probe"))
+        w, h = fm.horizontalAdvance(self.label) * k + 4, fm.height() * k
+        return [
+            QRectF(-w / 2, -12 - h, w, h),
+            QRectF(-w + 6, -12 - h, w, h),
+            QRectF(-6, -12 - h, w, h),
+            QRectF(-w / 2, 5, w, h),
+            QRectF(9, -h / 2, w, h),
+            QRectF(-9 - w, -h / 2, w, h),
+        ]
+
+    def _blockers(self) -> list[QRectF]:
+        out = []
+        for item in getattr(self.canvas, "component_items", {}).values():
+            out.append(item.mapRectToScene(item._body_path().boundingRect()).adjusted(-5, -5, 5, 5))
+        for link in getattr(self.canvas, "link_items", {}).values():
+            label = link.label
+            if label.isVisible() and label.text:
+                out.append(label.mapRectToScene(label.boundingRect()))
+            route = getattr(link, "route", [])
+            for (x0, y0), (x1, y1) in zip(route, route[1:]):
+                out.append(QRectF(QPointF(x0, y0), QPointF(x1, y1)).normalized().adjusted(-1, -1, 1, 1))
+        for probe in getattr(self.canvas, "probe_items", {}).values():
+            if probe is not self:
+                out.append(QRectF(-6, -10, 12, 11).translated(probe.pos()))
+        return out
+
+    def text_rect(self) -> QRectF | None:
+        candidates = self._candidates()
+        if not candidates:
+            return None
+        blockers = self._blockers()
+        for rect in candidates:
+            scene_rect = rect.translated(self.pos())
+            if not any(scene_rect.intersects(b) for b in blockers):
+                return rect
+        return None
+
     def boundingRect(self) -> QRectF:
-        f = font("port", self.canvas.zoom)
-        w = QFontMetricsF(f).horizontalAdvance(self.label)
-        return QRectF(
-            -9,
-            -14 - QFontMetricsF(f).height() - 4,
-            max(18.0, w + 8),
-            18 + QFontMetricsF(f).height() + 14,
-        )
+        rect = QRectF(-7, -11, 14, 13)
+        for c in self._candidates():
+            rect = rect.united(c)
+        return rect.adjusted(-2, -2, 2, 2)
 
     def shape(self) -> QPainterPath:
         path = QPainterPath()
-        path.addRect(self.boundingRect())
+        path.addRect(QRectF(-7, -11, 14, 13))
+        text = self.text_rect()
+        if text is not None:
+            path.addRect(text)
         return path
 
     def mouseDoubleClickEvent(self, event) -> None:
@@ -539,6 +638,17 @@ class ProbeItem(QGraphicsItem):
         painter.setPen(QPen(color, 1.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         painter.setBrush(color)
         painter.drawPath(tri)
-        painter.setFont(font("port", self.canvas.zoom))
+        rect = self.text_rect()
+        if rect is None:
+            return
+        k = font_scale("probe", self.canvas.zoom)
+        painter.save()
+        painter.scale(k, k)
+        painter.setFont(font("probe"))
         painter.setPen(QColor(tk["text"]))
-        painter.drawText(QPointF(-8, -14), self.label)
+        painter.drawText(
+            QRectF(rect.left() / k, rect.top() / k, rect.width() / k, rect.height() / k),
+            Qt.AlignCenter,
+            self.label,
+        )
+        painter.restore()

@@ -1,7 +1,8 @@
 type: OpticalFiber
 manufacturer: generic
 model: 50 µm graded-index multimode fiber
-description: Generic placeholder multimode fiber (core 50 um, NA 0.2).
+description: >-
+  Generic placeholder multimode fiber (50 µm core, NA 0.2).
 params:
   kind: mmf
   core_diameter: {value: 50, unit: um, provenance: {source: ideal-default, note: generic placeholder}}

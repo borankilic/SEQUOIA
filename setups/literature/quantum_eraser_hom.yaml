@@ -1,13 +1,13 @@
 name: Polarization quantum eraser in a HOM interferometer (Walborn et al. 2002)
-description: >
+description: >-
   Literature check of the which-path marking and erasure idea of S. P. Walborn, M. O. Terra Cunha,
-  S. Padua and C. H. Monken, Phys. Rev. A 65, 033818 (2002), in its Hong-Ou-Mandel form
-  (Kwiat, Steinberg and Chiao, Phys. Rev. A 45, 7729 (1992)). Type-II PPKTP pairs are split on a PBS
-  and meet on a free-space 50:50 beam splitter at the delay of the HOM dip. The idler half-wave
-  plate at 0 deg leaves the photons orthogonally polarized (H and V): the polarization marks the
-  path and the dip vanishes. Glan-Taylor polarizers at 45 deg after both beam-splitter outputs
-  erase the marking and restore two-photon interference (at a quarter of the coincidence rate);
-  with the analysers at +45 and -45 deg the interference reappears with the opposite sign.
+  S. Pádua and C. H. Monken, Phys. Rev. A 65, 033818 (2002), in its Hong-Ou-Mandel form (Kwiat,
+  Steinberg and Chiao, Phys. Rev. A 45, 7729 (1992)). Type-II PPKTP pairs are split on a PBS and
+  meet on a free-space 50:50 beam splitter at the delay of the HOM dip. The idler half-wave plate at
+  0° leaves the photons orthogonally polarized (H and V): the polarization marks the path and the
+  dip vanishes. Glan-Taylor polarizers at 45° after both beam-splitter outputs erase the marking and
+  restore two-photon interference (at a quarter of the coincidence rate); with the analysers at +45°
+  and −45° the interference reappears with the opposite sign.
 instances:
   - {id: pump, part: sources/laser_405_cw, position: [0, 0]}
   - {id: pump_lens, part: freespace/lens_f200mm, position: [5, 0]}

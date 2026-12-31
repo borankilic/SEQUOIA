@@ -1,11 +1,10 @@
 name: Two-qubit polarization tomography (James, Kwiat, Munro and White 2001)
-description: >
+description: >-
   Literature check of D. F. V. James, P. G. Kwiat, W. J. Munro and A. G. White, Phys. Rev. A 64,
-  052312 (2001). The 16 analyser settings (HWP, QWP before each PBS, from
-  sequoia.analysis.metrics.tomography_settings) are applied to the transmitted-transmitted
-  coincidences of a phi+ source with Werner visibility 0.97. Expected: the maximum-likelihood
-  state has fidelity ~1 with the Werner state and concurrence (3V - 1)/2 = 0.955; for psi- and for
-  (HH + i VV)/sqrt2 the reconstruction gives those states.
+  052312 (2001). The 16 analyser settings of that paper (HWP and QWP before each PBS) are applied to
+  the transmitted-transmitted coincidences of a Φ⁺ source with Werner visibility 0.97. Expected: the
+  maximum-likelihood state has fidelity ≈ 1 with the Werner state and concurrence (3V − 1)/2 =
+  0.955; for Ψ⁻ and for (HH + iVV)/√2 the reconstruction gives those states.
 instances:
   - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0], overrides: {visibility: 0.97}}
   - {id: hwp_a, part: polarization/hwp_810, position: [7, -5], settings: {angle: 0 deg}}

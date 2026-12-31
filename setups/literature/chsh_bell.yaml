@@ -1,11 +1,11 @@
 name: CHSH Bell test with polarization-entangled pairs (Aspect 1982; Kwiat et al. 1995)
-description: >
-  Literature check of the CHSH test (J. F. Clauser, M. A. Horne, A. Shimony and R. A. Holt, Phys. Rev.
-  Lett. 23, 880 (1969); A. Aspect, P. Grangier and G. Roger, Phys. Rev. Lett. 49, 91 (1982);
-  P. G. Kwiat et al., Phys. Rev. Lett. 75, 4337 (1995)). A phi+ source with Werner visibility V feeds
-  two HWP + QWP + PBS analysers with all four outcomes detected. With HWP settings a = 0, 22.5 deg
-  and b = 11.25, 33.75 deg (polarizer angles 0, 45 and 22.5, 67.5 deg) expected S = 2 sqrt2 V
-  (2.744 for V = 0.97); |S| <= 2 for V <= 1/sqrt2.
+description: >-
+  Literature check of the CHSH test (J. F. Clauser, M. A. Horne, A. Shimony and R. A. Holt, Phys.
+  Rev. Lett. 23, 880 (1969); A. Aspect, P. Grangier and G. Roger, Phys. Rev. Lett. 49, 91 (1982); P.
+  G. Kwiat et al., Phys. Rev. Lett. 75, 4337 (1995)). A Φ⁺ source with Werner visibility V feeds two
+  HWP + QWP + PBS analysers with all four outcomes detected. With HWP settings a = 0°, 22.5° and b =
+  11.25°, 33.75° (polarizer angles 0°, 45° and 22.5°, 67.5°) the expected value is S = 2√2·V (2.744
+  for V = 0.97); |S| ≤ 2 for V ≤ 1/√2.
 instances:
   - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0], overrides: {visibility: 0.97}}
   - {id: hwp_a, part: polarization/hwp_810, position: [7, -5], settings: {angle: 0 deg}}

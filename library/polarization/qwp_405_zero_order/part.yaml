@@ -1,7 +1,8 @@
 type: WavePlate
 manufacturer: generic
 model: Zero-order quarter-wave plate, 405 nm
-description: Zero-order plate, tolerance lambda/300; retardance varies with wavelength.
+description: >-
+  Zero-order plate, retardance tolerance λ/300; the retardance varies with wavelength.
 params:
   wavefront_error: 0.05
   damage_threshold_cw: 1000.0

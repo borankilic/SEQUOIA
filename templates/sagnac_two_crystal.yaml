@@ -1,21 +1,21 @@
 name: Two-crystal (unfolded Sagnac) polarization-entangled source
-description: >
-  Unfolded equivalent of a type-II Sagnac source, built from two identical 30 mm PPKTP crystals
-  (405 nm -> 810 + 810 nm, poling period computed for degeneracy at 25 degC) pumped coherently
-  by one 405 nm laser (10 mW). A lens (f = 150 mm) focuses the pump to a 50 um waist at the
-  crystal centres, a HWP at 22.5 deg makes it diagonal and a PBS splits it into H (crystal 1) and
-  V, rotated to H by a 405 nm HWP at 45 deg (crystal 2). Crystal 2's photons pass a 810 nm HWP at
-  45 deg (H <-> V), and both crystals are recombined on the central PBS (inputs in and in_b): arm A
-  gets H signals from crystal 1 or V signals from crystal 2, arm B the partner photons, so the
-  pairs leave in (|H_A V_B> + e^(i phi)|V_A H_B>)/sqrt2, psi+ for these equal path lengths. The rate
-  engine adds the two crystals' pair amplitudes coherently with the pump amplitude and phase at
-  each crystal. In a real Sagnac loop both directions share the same optics, so phi is
-  intrinsically stable; here it is set by the path lengths (a lambda_pump/2 change of one pump
-  path, or a PhaseShifter at 180 deg, gives psi-). Each arm: f = 200 mm collection lens 200 mm
-  from the crystal centre (collimates the 50 um collection waist to about 1 mm for the f = 11 mm
-  couplers), long-pass pump block, 3 nm band-pass, HWP + QWP + PBS analyser, both outputs
-  fiber-coupled to SNSPDs. A HWP at h analyses linear polarization at 2h; for psi+ the CHSH
-  settings are HWP (0, 22.5) on A and (-11.25, -33.75) on B.
+description: >-
+  Unfolded equivalent of a type-II Sagnac source, built from two identical 30 mm PPKTP crystals (405
+  nm → 810 + 810 nm, poling period calculated for degeneracy at 25 °C) pumped coherently by one 405
+  nm laser (10 mW). A lens (f = 150 mm) focuses the pump to a 50 µm waist at the crystal centres, a
+  HWP at 22.5° makes it diagonal and a PBS splits it into H (crystal 1) and V, rotated to H by a 405
+  nm HWP at 45° (crystal 2). Crystal 2's photons pass an 810 nm HWP at 45° (H ↔ V), and both
+  crystals are recombined on the central PBS (one crystal on each input): arm A gets H signals from
+  crystal 1 or V signals from crystal 2, arm B the partner photons, so the pairs leave in (|H,V⟩ +
+  eⁱᵠ|V,H⟩)/√2 (arm A, arm B), which is Ψ⁺ for these equal path lengths. The rate engine adds the
+  two crystals' pair amplitudes coherently with the pump amplitude and phase at each crystal. In a
+  real Sagnac loop both directions share the same optics, so φ is intrinsically stable; here it is
+  set by the path lengths (changing one pump path by half a pump wavelength, or adding a phase
+  shifter at 180°, gives Ψ⁻). Each arm: f = 200 mm collection lens 200 mm from the crystal centre
+  (collimates the 50 µm collection waist to about 1 mm for the f = 11 mm couplers), long-pass pump
+  block, 3 nm band-pass, HWP + QWP + PBS analyser, both outputs fiber-coupled to SNSPDs. A HWP at
+  angle h analyses linear polarization at 2h; for Ψ⁺ the CHSH settings are HWP (0°, 22.5°) on A and
+  (−11.25°, −33.75°) on B.
 instances:
   - {id: pump, part: sources/laser_405_cw, position: [0, 0], settings: {power: 10 mW}}
   - {id: pump_lens, part: freespace/lens_pcx_f150mm, position: [4, 0]}
@@ -86,10 +86,10 @@ links:
   - {id: f_br, kind: fiber, from: cpl_br.out, to: det_br.in, fiber: fiber/smf_810, length: 2 m}
   - {id: c_at, kind: cable, from: det_at.out, to: tagger.ch1, delay: 0 ns}
   - {id: c_ar, kind: cable, from: det_ar.out, to: tagger.ch2, delay: 0 ns}
-  - {id: c_bt, kind: cable, from: det_bt.out, to: tagger.ch3, delay: 0 ns}
-  - {id: c_br, kind: cable, from: det_br.out, to: tagger.ch4, delay: 0 ns}
+  - {id: c_bt, kind: cable, from: det_bt.out, to: tagger.ch4, delay: 0 ns}
+  - {id: c_br, kind: cable, from: det_br.out, to: tagger.ch3, delay: 0 ns}
 analyses:
-  - {name: tt, type: coincidences, channels: [tagger.ch1, tagger.ch3], window: 500 ps, center: auto}
-  - {name: tr, type: coincidences, channels: [tagger.ch1, tagger.ch4], window: 500 ps, center: auto}
-  - {name: rt, type: coincidences, channels: [tagger.ch2, tagger.ch3], window: 500 ps, center: auto}
-  - {name: rr, type: coincidences, channels: [tagger.ch2, tagger.ch4], window: 500 ps, center: auto}
+  - {name: tt, type: coincidences, channels: [tagger.ch1, tagger.ch4], window: 500 ps, center: auto}
+  - {name: tr, type: coincidences, channels: [tagger.ch1, tagger.ch3], window: 500 ps, center: auto}
+  - {name: rt, type: coincidences, channels: [tagger.ch2, tagger.ch4], window: 500 ps, center: auto}
+  - {name: rr, type: coincidences, channels: [tagger.ch2, tagger.ch3], window: 500 ps, center: auto}

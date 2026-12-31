@@ -1,11 +1,11 @@
 name: Two-photon (N00N) and single-photon fringes in a Mach-Zehnder, Fock backend
-description: >
-  Literature check of two-photon interference in a balanced Mach-Zehnder (J. G. Rarity et al.,
-  Phys. Rev. Lett. 65, 1348 (1990); M. W. Mitchell, J. S. Lundeen and A. M. Steinberg, Nature 429,
-  161 (2004)). Two single photons meet on a 50:50 beam splitter (HOM: (|20> - |02>)/sqrt2), pass a
-  phase shifter in one arm and recombine. Expected photon-number probabilities P(1,1) = cos^2(phi)
-  (fringe period 180 deg, twice the single-photon fringe frequency); with one photon removed
-  P(0,1) = cos^2(phi/2) (period 360 deg).
+description: >-
+  Literature check of two-photon interference in a balanced Mach-Zehnder (J. G. Rarity et al., Phys.
+  Rev. Lett. 65, 1348 (1990); M. W. Mitchell, J. S. Lundeen and A. M. Steinberg, Nature 429, 161
+  (2004)). Two single photons meet on a 50:50 beam splitter (Hong-Ou-Mandel: (|2,0⟩ − |0,2⟩)/√2),
+  pass a phase shifter in one arm and recombine. Expected photon-number probabilities P(1,1) = cos²φ
+  (fringe period 180°, twice the single-photon fringe frequency); with one photon removed P(0,1) =
+  cos²(φ/2) (period 360°).
 instances:
   - {id: photon_a, part: sources/fock_1photon_810, position: [0, 0]}
   - {id: photon_b, part: sources/fock_1photon_810, position: [0, 5]}

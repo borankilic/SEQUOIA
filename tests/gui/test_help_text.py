@@ -15,11 +15,14 @@ REAL_LIBRARY = Path(__file__).resolve().parents[2] / "library"
 SNAKE = re.compile(r"\b[a-z]+_[a-z_]+\b")
 
 
-def _rows_ok(rows):
+def _rows_ok(rows, glyph=True):
     for name, row in rows.items():
         assert row.tip, name
         assert row.label.toolTip() == row.tip, name
         assert row.editor.toolTip() == row.tip, name
+        if not glyph:
+            assert row.help is None, name
+            continue
         assert isinstance(row.help, HelpGlyph), name
         assert row.help.toolTip() == row.tip, name
         assert row.help.width() <= 16 and row.help.height() <= 16
@@ -88,7 +91,10 @@ def test_inspector_rows_carry_help(qtbot):
         iid = doc.add_instance(info.ref, [0, 0])
         panel.show_selection("instance", iid)
         form = panel.form
-        _rows_ok({"id": form.id_row, **form.placement})
+        _rows_ok({"id": form.id_row, **form.placement}, glyph=False)
+        assert isinstance(form.placement_group.help, HelpGlyph)
+        assert not form.placement_group.is_expanded()
+        assert form.flip_box.toolTip()
         for sub in (form.settings_form, form.overrides_form):
             if sub is not None:
                 _rows_ok(sub.rows)
@@ -106,12 +112,14 @@ def test_probe_link_setup_and_measurement_rows_carry_help(qtbot, doc):
     link = doc.add_link("free_space", f"{laser}.out", f"{mirror}.in")
     probe = doc.add_probe("probes/powermeter", link)
     panel.show_selection("probe", probe)
-    _rows_ok({"id": panel.form.id_row})
+    _rows_ok({"id": panel.form.id_row}, glyph=False)
     panel.show_selection("link", link)
+    _rows_ok({"id": panel.form.id_row}, glyph=False)
     _rows_ok(panel.form.form.rows)
     panel.show_selection(None)
     form = panel.form
-    _rows_ok(form.rows)
+    _rows_ok({k: v for k, v in form.rows.items() if k != "grid_cell"}, glyph=False)
+    _rows_ok({"grid_cell": form.rows["grid_cell"]})
     _rows_ok(form.measurement.rows)
     assert isinstance(form.measurement_group.help, HelpGlyph)
     analysis = form.analyses
@@ -134,3 +142,43 @@ def test_palette_and_actions_have_tips(qtbot, parts_library):
     assert tips and all("<b>" in t for t in tips)
     top = palette.tree.topLevelItem(0)
     assert top.toolTip(0)
+
+
+JARGON = re.compile(
+    r"docs/|\.md\b|\.py\b|\bspdcalc\b|\bdeg\b|\bdegC\b|\bum\b|<->|->|\^|\bsqrt|\blambda\b"
+    r"|\bphi\b|\btheta\b|\|[A-Za-z_ ,]+>"
+)
+
+
+def test_part_and_setup_descriptions_read_as_plain_english():
+    import yaml
+
+    root = REAL_LIBRARY.parent
+    files = [
+        *REAL_LIBRARY.rglob("part.yaml"),
+        *(root / "templates").glob("*.yaml"),
+        *(root / "setups").rglob("*.yaml"),
+    ]
+    bad = []
+    for path in files:
+        data = yaml.safe_load(path.read_text())
+        for key in ("name", "description"):
+            text = data.get(key) or ""
+            if JARGON.search(text) or (key == "description" and SNAKE.search(text)):
+                bad.append(f"{path.relative_to(root)}: {key}")
+    assert not bad, bad
+
+
+def test_long_part_description_is_collapsed_with_more_link(qtbot):
+    doc = SetupDocument(Library(REAL_LIBRARY))
+    panel = InspectorPanel(doc)
+    qtbot.addWidget(panel)
+    panel.show_selection("instance", doc.add_instance("nonlinear/ppktp_type2_10mm", [0, 0]))
+    header = panel.form.header
+    assert "href='more'" in header.about.text()
+    header.about.linkActivated.emit("more")
+    assert "href='less'" in header.about.text() and "40%" in header.about.text()
+    labels = header.findChildren(type(header.about))
+    assert not any("nonlinear/" in label.text() for label in labels)
+    row = panel.form.settings_form.rows["temperature"]
+    assert "°C or K" in row.tip and "degC" not in row.tip

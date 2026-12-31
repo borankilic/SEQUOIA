@@ -1,13 +1,13 @@
 name: Fock-state photons through loss and a PBS (binomial thinning)
-description: >
+description: >-
   Photon-number statistics check (beam-splitter model of loss: R. Loudon, The Quantum Theory of
   Light, 3rd ed., ch. 5; U. Leonhardt, Phys. Rev. A 48, 3265 (1993)). An ideal two-photon Fock
-  source (|2>, H polarized) passes an OD 0.3 neutral-density filter (T = 10^-0.3 = 0.501), a
-  half-wave plate at 22.5 deg (D polarization) and a PBS read by two detectors.
-  Expected with ideal photon-number-resolving detectors: each photon survives with probability T
-  and leaves the PBS through either port with probability 1/2, so the photon numbers are
-  multinomial: P(n_t, n_r) = 2!/(n_t! n_r! (2-n_t-n_r)!) (T/2)^(n_t+n_r) (1-T)^(2-n_t-n_r); the
-  total detected number is Binomial(2, T).
+  source (|2⟩, H polarized) passes an OD 0.3 neutral-density filter (T = 10⁻⁰·³ = 0.501), a
+  half-wave plate at 22.5° (D polarization) and a PBS read by two detectors. Expected with ideal
+  photon-number-resolving detectors: each photon survives with probability T and leaves the PBS
+  through either port with probability 1/2, so the transmitted and reflected photon numbers follow a
+  multinomial distribution over the two photons with probabilities T/2, T/2 and 1 − T (lost); the
+  total detected number is binomial with n = 2 and p = T.
 instances:
   - {id: photons, part: sources/fock_2photon_810, position: [0, 0]}
   - {id: nd, part: filters/nd_filter_od0p3, position: [6, 0]}

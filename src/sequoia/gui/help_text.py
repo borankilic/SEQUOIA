@@ -208,7 +208,7 @@ BY_TYPE = {
         "band to shorter wavelengths (angle tuning).",
     },
     "NDFilter": {
-        "optical_density": "Optical density OD, a number or a curve: transmission = 10^(−OD). "
+        "optical_density": "Optical density OD, a number or a curve: transmission T = 10⁻ᴼᴰ. "
         "OD 1 passes 10%, OD 3 passes 0.1%. Use it to bring laser light down to single-photon "
         "levels.",
     },
