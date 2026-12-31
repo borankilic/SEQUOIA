@@ -2,7 +2,7 @@ type: EntangledPairSource
 manufacturer: generic
 model: Polarization-entangled pair source (Sagnac-type black box), 810 nm
 description: >-
-  Generic placeholder. Ideal Bell state Φ⁺; the brightness is the pair rate in pairs/s per mW of
+  Typical source, not a specific vendor part. Ideal Bell state Φ⁺; the brightness is the pair rate in pairs/s per mW of
   pump power (the Pump power setting) emitted into the collection modes, before any filter, fiber or
   detector loss.
 params:

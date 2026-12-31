@@ -675,7 +675,7 @@ class PolarizationTab(LinkTab):
             self.joint_metrics.setText("")
             self.cond_note.setText("")
             self.joint_info.setText(
-                "no two-photon state: the rate engine builds one for every two links that "
+                "no two-photon state: the simulation builds one for every two links that "
                 "carry the two photons of a pair (not in series) once a pair source is present"
                 if self.outcome is not None
                 else ""
@@ -697,7 +697,7 @@ class PolarizationTab(LinkTab):
         self.joint_info.setText(
             f"source '{state['source']}': photon a = {state['photon_a']}, photon b = "
             f"{state['photon_b']}; {eng(state['rate_hz'], 'Hz')} pairs with one photon on each "
-            f"link (rate engine, mean rates){'; also ' + others if others else ''}. Basis "
+            f"link (mean rates){'; also ' + others if others else ''}. Basis "
             f"{state['basis']}. Frame: {state['frame']}."
         )
         fid = "  ".join(f"{BELL_NAMES[k]} {v:.4f}" for k, v in state["bell_fidelity"].items())
@@ -852,6 +852,10 @@ class SpectraTab(LinkTab):
         self.note.setText(f"{len(wl)} samples, total {eng(light.power, 'W')}")
 
 
+NO_HISTOGRAM = "Nothing to plot yet — this setup has no g² or histogram analysis."
+NO_HISTOGRAM_RUN = "No results yet — run the simulation to see histograms."
+
+
 class HistogramTab(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -867,16 +871,31 @@ class HistogramTab(QWidget):
             fillLevel=0,
             brush=(31, 119, 180, 80),
         )
+        self.content = QWidget()
         top = QHBoxLayout()
         top.setContentsMargins(6, 4, 6, 0)
         top.addWidget(QLabel("Analysis"))
         top.addWidget(self.combo)
         top.addWidget(self.note, 1)
+        inner = QVBoxLayout(self.content)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addLayout(top)
+        inner.addWidget(self.plot, 1)
+        self.empty = QLabel(NO_HISTOGRAM)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.empty.setWordWrap(True)
+        self.empty.setStyleSheet("color: palette(placeholder-text); padding: 16px 12px;")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(top)
-        layout.addWidget(self.plot, 1)
+        layout.addWidget(self.content, 1)
+        layout.addWidget(self.empty, 1)
         self.combo.currentIndexChanged.connect(lambda _i: self.redraw())
+        self._show_empty(True)
+
+    def _show_empty(self, empty: bool) -> None:
+        self.content.setVisible(not empty)
+        self.empty.setVisible(empty)
+        self.empty.setText(NO_HISTOGRAM if self.outcome is not None else NO_HISTOGRAM_RUN)
 
     def set_outcome(self, outcome: SimulationOutcome | None) -> None:
         self.outcome = outcome
@@ -894,6 +913,7 @@ class HistogramTab(QWidget):
         if previous in names:
             self.combo.setCurrentText(previous)
         self.combo.blockSignals(False)
+        self._show_empty(not names)
         self.redraw()
 
     def redraw(self) -> None:

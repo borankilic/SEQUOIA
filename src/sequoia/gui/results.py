@@ -458,18 +458,42 @@ def _empty_text(view, text: str) -> None:
     holder.show_text("" if count else text)
 
 
+def wrap_words(text: str, metrics, width: int, lines: int) -> list[str]:
+    words = text.split()
+    out: list[str] = []
+    while words and len(out) < lines:
+        line = words.pop(0)
+        while words and metrics.horizontalAdvance(f"{line} {words[0]}") <= width:
+            line = f"{line} {words.pop(0)}"
+        out.append(line)
+    if words and out:
+        last = out[-1].split()
+        while len(last) > 1 and metrics.horizontalAdvance(" ".join(last) + " …") > width:
+            last.pop()
+        out[-1] = " ".join(last) + " …"
+    return out
+
+
 class ElidedLabel(QLabel):
+    LINES = 2
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.full = ""
+        self.short = ""
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
     def text(self) -> str:
         return self.full
 
-    def set_full_text(self, text: str) -> None:
+    def shown_text(self) -> str:
+        return super().text()
+
+    def set_full_text(self, text: str, short: str = "") -> None:
         self.full = text
+        self.short = short or text.split("\n", 1)[0]
         self.setToolTip(text.replace("\n", "\n\n"))
         self._elide()
 
@@ -478,9 +502,14 @@ class ElidedLabel(QLabel):
         self._elide()
 
     def _elide(self) -> None:
-        line = " ".join(self.full.split("\n", 1)[0].split())
         width = self.contentsRect().width()
-        super().setText(self.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, width))
+        lines = wrap_words(self.short, self.fontMetrics(), max(width, 1), self.LINES)
+        margins = self.contentsMargins()
+        height = max(len(lines), 1) * self.fontMetrics().lineSpacing() + margins.top()
+        height += margins.bottom()
+        if self.height() != height or self.minimumHeight() != height:
+            self.setFixedHeight(height)
+        super().setText("\n".join(lines))
 
 
 class ToolPage(QWidget):
@@ -538,6 +567,9 @@ class _Veil(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), color)
         painter.end()
+
+
+MENU_ICON = 14
 
 
 class ToolTabBar(QTabBar):
@@ -651,8 +683,13 @@ class ToolTabs(QTabWidget):
     def _fill_more(self) -> None:
         menu = self.more.menu()
         menu.clear()
+        menu.setToolTipsVisible(True)
+        size = MENU_ICON
+        menu.setStyleSheet(f"QMenu {{ icon-size: {size}px; }}")
+        pal = self.palette()
         for i in self.hidden_tabs():
-            action = menu.addAction(self.tabIcon(i), self.tabText(i))
+            status = self.tabBar().tabData(i) or AVAILABLE
+            action = menu.addAction(status_icon(pal, status, size, blank=True), self.tabText(i))
             action.setToolTip(self.tabToolTip(i))
             action.triggered.connect(lambda _c=False, i=i: self.setCurrentIndex(i))
 
@@ -781,7 +818,7 @@ TAB_HELP = {
     "setup's detectors. Extract to circuit editor turns the circuit into editable elements. "
     "See docs/FOCK.md.",
     "CHSH": "Bell test forecast: choose the analyser parameter of each arm, two settings per "
-    "arm and the four coincidence analyses; the rate engine gives counts per setting pair, "
+    "arm and the four coincidence analyses; the simulation gives counts per setting pair, "
     "E and S (raw and accidental-subtracted) with the anticipated counting spread. A forecast, "
     "not a measured violation.",
     "Compare": "Measured data: load a CSV/XLSX file, map its columns and units, fit a fringe, "
@@ -809,8 +846,8 @@ MODEL_SUMMARY = {
     "two-photon state of a pair, normalised on one photon per link",
     "Spectra": "sampled spectra of the classical light, or photon rate per frequency sample of "
     "the signal/idler; no spectral phase",
-    "Histograms": "rate-engine correlation function convolved with the detector and tagger "
-    "jitter; flat accidental floor S_a S_b x bin width",
+    "Histograms": "calculated correlation function convolved with the detector and tagger "
+    "jitter; flat chance-coincidence floor S_a S_b x bin width",
     "Budget": "transmission per element along one path, classical power or pair photons; the "
     "ideal-parts budget reruns the setup with each part ideal",
     "Sweeps": "reruns the selected engine at every point; Photon-count observables use the "
@@ -821,9 +858,59 @@ MODEL_SUMMARY = {
     "or jitter",
     "Photon counts": "independent windows, no dead time: rates are potential clicks before dead "
     "time; truncated inputs report their omitted weight",
-    "CHSH": "rate engine at the four setting pairs; fair sampling, a forecast",
+    "CHSH": "calculated rates at the four setting pairs; fair sampling, a forecast",
     "Compare": "least-squares fits with Poisson or given weights; identifiability is checked",
 }
+HELP_LINE = {
+    "Diagnostics": "Problems and warnings found in your setup; click a row to select its part.",
+    "Links": "The light at the end of every link: power, beam size, polarization and pair rate.",
+    "Readouts && probes": "What each detector and probe reads: photocurrent, power, beam size.",
+    "Rate counts": "Clicks and coincidences per second for every detector and analysis, with "
+    "figures such as CAR and g\u00b2(0).",
+    "Caustic": "Beam radius along the optical path: where the beam is focused and how large it is.",
+    "Polarization": "Polarization state on the chosen link, as an ellipse and on the Poincar\u00e9 "
+    "sphere.",
+    "Spectra": "How the light on the chosen link is spread over wavelength.",
+    "Histograms": "Arrival-time differences between two detectors; a peak at zero delay means "
+    "photons arrive together.",
+    "Budget": "Where light is lost along a path, and what each real part costs against an ideal "
+    "one.",
+    "Sweeps": "Change one setting over a range and plot a result, or search for the best value.",
+    "Monte Carlo": "Simulates the clicks a time tagger would record and checks them against the "
+    "calculated rates.",
+    "Gaussian": "Pair statistics at high pump power, where several pairs can be created at once.",
+    "Photon counts": "Photon-number statistics of the drawn circuit: output probabilities, click "
+    "patterns and heralded distributions.",
+    "CHSH": "Bell test forecast: counts, E and S for two analyser settings per arm.",
+    "Compare": "Load measured data, fit it, compare it with this setup and export the result.",
+}
+DOT_TIPS = {
+    LIMITED: "Filled dot: Limited \u2014 see the note at the top of this {}",
+    NOT_APPLICABLE: "Open ring: Not available for this setup",
+}
+RATE_CARD = [
+    (
+        "What is counted",
+        "average clicks and coincidences per second; two clicks count as a coincidence when "
+        "they fall inside the analysis' window (full width)",
+    ),
+    (
+        "Detectors",
+        "after each click a detector is blind for its dead time, independently of the others; "
+        "timing jitter decides how many true coincidences land inside the window",
+    ),
+    (
+        "Chance coincidences",
+        "clicks from unrelated photons, or from two pairs created at once, that land in the same "
+        "window; estimated from the singles rates",
+    ),
+]
+
+
+def dot_tip(status: str, where: str = "tool") -> str:
+    return DOT_TIPS.get(status, "").format(where)
+
+
 EMPTY_TEXT = {
     "diagnostics": "No problems found",
     "links": "No links to show — drag from an output port to an input port to connect parts",
@@ -901,9 +988,18 @@ class ResultsDock(QWidget):
         self.analyses = _tree(["Analysis", "Value"])
         self.metrics = _make_table(["Metric", "Value", "Analysis", "Definition (denominator)"])
         self.counts = QWidget()
+        self.rates_toggle = QToolButton(self.counts)
+        self.rates_toggle.setText("How this is computed")
+        self.rates_toggle.setCheckable(True)
+        self.rates_toggle.setAutoRaise(True)
+        self.rates_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.rates_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self.rates_toggle.setToolTip("What the rates below assume, and any caveats of the last run")
+        self.rates_toggle.setVisible(False)
         self.rates_card = QLabel("", self.counts)
+        self.rates_card.setVisible(False)
         self.rates_card.setWordWrap(True)
-        self.rates_card.setContentsMargins(12, 8, 12, 8)
+        self.rates_card.setContentsMargins(28, 0, 12, 8)
         self.rates_card.setTextFormat(Qt.TextFormat.RichText)
         self.rates_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.count_split = QSplitter(Qt.Orientation.Vertical, self.counts)
@@ -914,7 +1010,13 @@ class ResultsDock(QWidget):
         counts_layout = QVBoxLayout(self.counts)
         counts_layout.setContentsMargins(0, 0, 0, 0)
         counts_layout.setSpacing(0)
+        toggle_row = QHBoxLayout()
+        toggle_row.setContentsMargins(6, 4, 6, 2)
+        toggle_row.addWidget(self.rates_toggle)
+        toggle_row.addStretch(1)
+        counts_layout.addLayout(toggle_row)
         counts_layout.addWidget(self.rates_card)
+        self.rates_toggle.toggled.connect(self._rates_toggled)
         counts_layout.addWidget(self.count_split, 1)
 
         for title, widget in zip(
@@ -1015,12 +1117,16 @@ class ResultsDock(QWidget):
         self.pages.addWidget(self.task_scroll)
         self.pages.addWidget(self.tabs)
         self.pages.setCurrentWidget(self.tabs)
+        self.task_box = QWidget()
+        task_layout = QVBoxLayout(self.task_box)
+        task_layout.setContentsMargins(8, 0, 0, 0)
+        task_layout.addWidget(self.task_list)
         self.body = QSplitter(Qt.Orientation.Horizontal)
-        self.body.addWidget(self.task_list)
+        self.body.addWidget(self.task_box)
         self.body.addWidget(self.pages)
         self.body.setStretchFactor(1, 1)
         self.body.setCollapsible(1, False)
-        self.body.setSizes([widest + 62, 900])
+        self.body.setSizes([widest + 70, 900])
 
         self.help = ElidedLabel()
         self.help.setContentsMargins(12, 4, 12, 4)
@@ -1136,12 +1242,15 @@ class ResultsDock(QWidget):
         verdict = self.tool_verdict(title)
         pal = self.palette()
         muted = pal.color(QPalette.ColorRole.PlaceholderText)
-        tip = "\n\n".join(t for t in (self._tips.get(title, ""), verdict.text()) if t)
+        tip = "\n\n".join(
+            t for t in (self._tips.get(title, ""), verdict.text(), dot_tip(verdict.status)) if t
+        )
         widget = self.tools[title]
         for tabs in (self.tabs, self.task_tabs):
             index = tabs.indexOf(widget)
             if index >= 0:
                 tabs.setTabToolTip(index, tip)
+                tabs.tabBar().setTabData(index, verdict.status)
                 tabs.setTabIcon(index, status_icon(pal, verdict.status, 10))
                 tabs.tabBar().setTabTextColor(
                     index, muted if verdict.status == NOT_APPLICABLE else QColor()
@@ -1169,7 +1278,9 @@ class ResultsDock(QWidget):
             item = self.task_list.item(row)
             verdict = self.assessment.task(name)
             item.setIcon(status_icon(pal, verdict.status, blank=True))
-            item.setToolTip(verdict.text())
+            item.setToolTip(
+                "\n\n".join(t for t in (verdict.text(), dot_tip(verdict.status, "task")) if t)
+            )
             if verdict.status == NOT_APPLICABLE:
                 item.setForeground(muted)
             else:
@@ -1210,7 +1321,7 @@ class ResultsDock(QWidget):
                 + (f" (+{more} more in Diagnostics)" if more > 0 else "")
             )
         text = "\n".join(p for p in parts if p)
-        self.help.set_full_text(text)
+        self.help.set_full_text(text, HELP_LINE.get(title, ""))
         self.help.setVisible(bool(text))
 
     def connect_controller(self, controller) -> None:
@@ -1586,12 +1697,30 @@ class ResultsDock(QWidget):
         from sequoia.gui.runguard import card_html
         from sequoia.measurement import measurement_card
 
-        rows = list(rates_card(outcome)) if outcome.rates is not None else []
+        rows = []
+        if outcome.rates is not None:
+            rows = list(RATE_CARD)
+            for label, value in rates_card(outcome):
+                if label == "Approximations":
+                    rows.append(
+                        ("Caveats", "none")
+                        if value == "no engine warnings"
+                        else ("Caveats of the last run", value)
+                    )
+                elif label == "Calibration":
+                    rows.append((label, value))
         setup, _library = self.provider()
         if setup is not None and getattr(setup, "measurement", None) is not None:
             rows += [(f"Measurement: {a}", b) for a, b in measurement_card(setup, outcome)]
         self.rates_card.setText(card_html(rows))
-        self.rates_card.setVisible(bool(rows))
+        self.rates_toggle.setVisible(bool(rows))
+        self.rates_card.setVisible(bool(rows) and self.rates_toggle.isChecked())
+
+    def _rates_toggled(self, checked: bool) -> None:
+        self.rates_toggle.setArrowType(
+            Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
+        )
+        self.rates_card.setVisible(checked and bool(self.rates_card.text()))
 
     def _analysis_node(self, parent, name: str, a: dict[str, Any]) -> None:
         kind = a.get("type", "analysis")

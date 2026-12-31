@@ -9,6 +9,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QTransform,
 )
 
 from sequoia.gui import theme
@@ -32,6 +33,11 @@ class _Ctx:
         self.detail = px >= 1.2
         self.alt = _alpha(accent, 150)
         self.ports: tuple[float, list[float]] | None = None
+        self.unrotate: tuple[float, float, float, float] | None = None
+
+    def upright(self) -> None:
+        if self.unrotate is not None:
+            self.p.setTransform(QTransform(*self.unrotate, 0, 0), True)
 
     def pen(self, c: QColor | None = None, k: float = 1.0, dash: bool = False) -> QPen:
         pen = QPen(c or self.color, self.w * k)
@@ -368,6 +374,7 @@ def _paddles(k: _Ctx):
 @_icon("SpectralFilter")
 def _spectral(k: _Ctx):
     k.axis()
+    k.upright()
     k.rect(-0.62, -0.5, 0.62, 0.5, _alpha(k.color, 25), r=0.05)
     path = QPainterPath(QPointF(-0.48, 0.3))
     path.cubicTo(-0.18, 0.3, -0.25, -0.32, 0.0, -0.32)
@@ -506,8 +513,9 @@ def _tagger(k: _Ctx):
 @_icon("PowerMeter")
 def _power(k: _Ctx):
     k.arrow(-0.95, 0, -0.72, 0, k.accent, 1.0, 0.1)
-    k.rect(-0.72, -0.6, 0.85, 0.6, _alpha(k.color, 25), r=0.1)
-    cx, cy, r = 0.065, 0.3, 0.55
+    k.upright()
+    k.rect(-0.68, -0.6, 0.68, 0.6, _alpha(k.color, 25), r=0.1)
+    cx, cy, r = 0.0, 0.3, 0.55
     arc = QPainterPath()
     arc.arcMoveTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), 150)
     arc.arcTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), 150, -120)
@@ -570,6 +578,7 @@ def _spectrometer(k: _Ctx):
 
 @_icon("_generic")
 def _generic(k: _Ctx):
+    k.upright()
     k.p.setBrush(_alpha(k.color, 25))
     k.p.setPen(k.pen(dash=True))
     path = QPainterPath()
@@ -595,6 +604,7 @@ def paint_icon(
     accent: QColor | None = None,
     fiber: bool = False,
     ports: list[float] | None = None,
+    upright: tuple[float, float, float, float] | None = None,
 ) -> None:
     size = min(rect.width(), rect.height())
     if size <= 0:
@@ -608,6 +618,7 @@ def paint_icon(
         painter.scale(s, s)
         tone = QColor(accent) if accent is not None else _alpha(QColor(color), 160)
         k = _Ctx(painter, QColor(color), tone, fiber, px, s)
+        k.unrotate = upright
         if ports:
             c = rect.center()
             k.ports = ((rect.left() - c.x()) / s, [(y - c.y()) / s for y in ports])

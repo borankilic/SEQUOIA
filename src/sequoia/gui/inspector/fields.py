@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, Union, get_args, get_origin
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import PydanticUndefined
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -354,7 +355,10 @@ def section_title(title: str, text: str | None, parent: QWidget | None = None) -
     row = QHBoxLayout(box)
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(5)
-    box.label = QLabel(f"<b>{title}</b>", box)
+    box.label = QLabel(title, box)
+    font = box.label.font()
+    font.setWeight(QFont.Weight.DemiBold)
+    box.label.setFont(font)
     row.addWidget(box.label)
     box.help = None
     if text:
@@ -1218,9 +1222,6 @@ class FieldRow(QWidget):
         else:
             self.editor.clear_value()
         self.editor.set_muted(self._track_default and not is_set)
-        font = self.label.font()
-        font.setBold(self._track_default and is_set)
-        self.label.setFont(font)
         self.reset_button.setVisible(self._track_default and is_set)
         prov = provenance_text(shown) if present else None
         self.badge.setVisible(prov is not None)
@@ -1307,7 +1308,7 @@ class CollapsibleGroup(QWidget):
         self._title = title
         self.toggle = QToolButton()
         self.toggle.setStyleSheet(
-            "QToolButton { border: none; background: transparent; font-weight: bold; }"
+            "QToolButton { border: none; background: transparent; font-weight: 600; }"
         )
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setCheckable(True)

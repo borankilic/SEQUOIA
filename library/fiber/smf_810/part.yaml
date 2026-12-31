@@ -1,8 +1,8 @@
 type: OpticalFiber
 manufacturer: generic
 model: 810 nm single-mode fiber
-description: Generic placeholder. Single-mode above the 730 nm cutoff; below it (e.g. the
-  405 nm pump) the fiber is multimode and the engine warns.
+description: Typical fiber, not a vendor part. Single-mode above the 730 nm cutoff; below it (e.g. the
+  405 nm pump) the fiber is multimode and the simulation warns.
 params:
   kind: smf
   mode_field_diameter: {value: 5.2, unit: um, provenance: {source: ideal-default, note: generic value at 810 nm}}

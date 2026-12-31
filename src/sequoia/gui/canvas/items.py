@@ -107,7 +107,8 @@ def body_size(instance_id: str, type_label: str, ports, type_name: str | None = 
         or [0]
     )
     need = 2 * side + 36
-    return max(2, math.ceil(need / CELL)) * CELL, height
+    cells = 3 if type_name == "TimeTagger" else 2
+    return max(cells, math.ceil(need / CELL)) * CELL, height
 
 
 def port_layout(type_name: str | None, ports, w: float, h: float) -> dict:
@@ -388,6 +389,9 @@ class ComponentItem(QGraphicsItem):
         else:
             inset = max(gutter + 3.0, 4.0)
             rect = QRectF(-self._w / 2 + inset, -self._h / 2 + 3, self._w - 2 * inset, self._h - 6)
+            if name == "TimeTagger" and gutter:
+                rect.setLeft(-self._w / 2 + gutter + 11.0)
+                rect.setRight(self._w / 2 - 4.0)
         ports = None
         if name == "TimeTagger":
             ports = [
@@ -405,6 +409,7 @@ class ComponentItem(QGraphicsItem):
             accent=accent,
             fiber=name.startswith("Fiber"),
             ports=ports,
+            upright=(m11, m21, m12, m22),
         )
         painter.restore()
 
@@ -417,7 +422,8 @@ class ComponentItem(QGraphicsItem):
         fm_i = QFontMetricsF(font("id"))
         fm_t = QFontMetricsF(font("type"))
         lines = [(self.display_name, font("id"), fm_i, text_color)]
-        if label_visible("type", zoom) and zoom >= 0.9:
+        same = self.display_name.strip().casefold() == self.type_label.strip().casefold()
+        if label_visible("type", zoom) and zoom >= 0.9 and not same:
             lines.append((self.type_label, font("type"), fm_t, muted))
         total = sum(fm.height() for _t, _f, fm, _c in lines) * k
         above = rect.bottom() < self._body_path().boundingRect().top()
@@ -563,13 +569,15 @@ class ProbeItem(QGraphicsItem):
         self.label = humanize_id(probe_id)
         self.setToolTip(f"{self.label}\nProbe on a link. Double-click to edit.")
 
-    def _candidates(self) -> list[QRectF]:
+    def _candidates(self, fraction: float = 1.0) -> list[QRectF]:
         zoom = self.canvas.zoom
         if zoom < HIDE_ALL_TEXT_BELOW or not label_visible("probe", zoom):
             return []
         k = font_scale("probe", zoom)
         fm = QFontMetricsF(font("probe"))
-        w, h = fm.horizontalAdvance(self.label) * k + 4, fm.height() * k
+        full = fm.horizontalAdvance(self.label)
+        least = min(full, fm.horizontalAdvance(self.label[:3] + "\u2026"))
+        w, h = max(least, full * fraction) * k + 4, fm.height() * k
         return [
             QRectF(-w / 2, -12 - h, w, h),
             QRectF(-w + 6, -12 - h, w, h),
@@ -588,22 +596,24 @@ class ProbeItem(QGraphicsItem):
             if label.isVisible() and label.text:
                 out.append(label.mapRectToScene(label.boundingRect()))
             route = getattr(link, "route", [])
-            for (x0, y0), (x1, y1) in zip(route, route[1:]):
-                out.append(QRectF(QPointF(x0, y0), QPointF(x1, y1)).normalized().adjusted(-1, -1, 1, 1))
+            for (x0, y0), (x1, y1) in zip(route, route[1:], strict=False):
+                out.append(
+                    QRectF(QPointF(x0, y0), QPointF(x1, y1)).normalized().adjusted(-1, -1, 1, 1)
+                )
         for probe in getattr(self.canvas, "probe_items", {}).values():
             if probe is not self:
                 out.append(QRectF(-6, -10, 12, 11).translated(probe.pos()))
         return out
 
     def text_rect(self) -> QRectF | None:
-        candidates = self._candidates()
-        if not candidates:
+        if not self._candidates():
             return None
         blockers = self._blockers()
-        for rect in candidates:
-            scene_rect = rect.translated(self.pos())
-            if not any(scene_rect.intersects(b) for b in blockers):
-                return rect
+        for fraction in (1.0, 0.8, 0.65, 0.5, 0.35, 0.0):
+            for rect in self._candidates(fraction):
+                scene_rect = rect.translated(self.pos())
+                if not any(scene_rect.intersects(b) for b in blockers):
+                    return rect
         return None
 
     def boundingRect(self) -> QRectF:
@@ -646,9 +656,10 @@ class ProbeItem(QGraphicsItem):
         painter.scale(k, k)
         painter.setFont(font("probe"))
         painter.setPen(QColor(tk["text"]))
+        width = rect.width() / k
+        fm = QFontMetricsF(font("probe"))
+        text = fm.elidedText(self.label, Qt.ElideRight, width - 4 / k + 0.5)
         painter.drawText(
-            QRectF(rect.left() / k, rect.top() / k, rect.width() / k, rect.height() / k),
-            Qt.AlignCenter,
-            self.label,
+            QRectF(rect.left() / k, rect.top() / k, width, rect.height() / k), Qt.AlignCenter, text
         )
         painter.restore()

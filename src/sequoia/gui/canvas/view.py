@@ -1,15 +1,17 @@
 import math
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsView, QToolButton
 
+from sequoia.components.base import PortDirection
 from sequoia.gui import theme
 from sequoia.gui.canvas.items import CELL
 from sequoia.gui.canvas.scene import CanvasScene
 
 PART_MIME = "application/x-sequoia-part"
 MIN_ZOOM, MAX_ZOOM = 0.1, 4.0
+READABLE_ZOOM = 0.55
 MAX_GRID_DOTS = 40000
 DOT_FADE_PX = (10.0, 22.0)
 
@@ -136,7 +138,7 @@ class CanvasView(QGraphicsView):
             return True
         return super().viewportEvent(event)
 
-    def fit_to_content(self) -> None:
+    def fit_to_content(self, min_zoom: float = MIN_ZOOM) -> None:
         rect = self.scene().itemsBoundingRect()
         if rect.isNull():
             self.resetTransform()
@@ -147,11 +149,33 @@ class CanvasView(QGraphicsView):
         self.fitInView(padded, Qt.KeepAspectRatio)
         if self.zoom_level > 2.0:
             self.zoom_by(2.0 / self.zoom_level)
-        elif self.zoom_level < MIN_ZOOM:
+        elif self.zoom_level < max(min_zoom, MIN_ZOOM):
+            zoom = max(min_zoom, MIN_ZOOM)
             self.resetTransform()
-            self.scale(MIN_ZOOM, MIN_ZOOM)
-            self.centerOn(padded.center())
+            self.scale(zoom, zoom)
+            self.centerOn(self._source_side(padded))
         self._notify_zoom()
+
+    def fit_readable(self) -> None:
+        self.fit_to_content(READABLE_ZOOM)
+
+    def _source_side(self, padded: QRectF) -> QPointF:
+        vp = self.viewport().rect()
+        w, h = vp.width() / self.zoom_level, vp.height() / self.zoom_level
+        items = list(getattr(self.scene(), "component_items", {}).values())
+        sources = [
+            i for i in items if i.ports and all(p.direction != PortDirection.IN for p in i.ports)
+        ]
+        anchor = sources or sorted(items, key=lambda i: i.pos().x())[:1]
+        x = min((i.sceneBoundingRect().left() for i in anchor), default=padded.left())
+        y = sum(i.pos().y() for i in anchor) / len(anchor) if anchor else padded.center().y()
+        cx = padded.center().x() if w >= padded.width() else max(padded.left(), x - CELL) + w / 2
+        cx = min(cx, max(padded.right() - w / 2, padded.center().x()))
+        if h >= padded.height():
+            cy = padded.center().y()
+        else:
+            cy = min(max(y, padded.top() + h / 2), padded.bottom() - h / 2)
+        return QPointF(cx, cy)
 
     def view_center_cells(self) -> tuple[float, float]:
         c = self.mapToScene(self.viewport().rect().center())

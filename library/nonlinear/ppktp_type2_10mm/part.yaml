@@ -2,7 +2,7 @@ type: SPDCCrystal
 manufacturer: generic
 model: PPKTP type-II crystal (e → e + o), 10 mm, 405 nm → 810 nm
 description: >-
-  Generic placeholder crystal. The poling period is calculated for the design wavelengths at the
+  Typical crystal, not a specific vendor part. The poling period is calculated for the design wavelengths at the
   design temperature. The effective nonlinear coefficient is the bulk literature value of the KTP
   coefficient d₂₄ (reduced by the 2/π factor of first-order quasi-phase matching), not a measured
   one. The computed absolute pair rate is uncertain to about 40%; to replace it, override Brightness

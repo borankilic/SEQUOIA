@@ -18,6 +18,7 @@ from sequoia.gui.canvas.routing import rounded_path, route_link
 from sequoia.gui.colors import readable_on
 
 WIRE_ALPHA = 0.7
+MIN_WIRE_PIXELS = 1.5
 
 
 def format_scalar(scalar) -> str:
@@ -228,6 +229,8 @@ class LinkItem(QGraphicsItem):
             color = QColor(tk["accent"])
         fiber = self.link.kind == "fiber"
         width = (3.0 if active else 2.5) if fiber else (2.0 if active else 1.5)
+        floor = MIN_WIRE_PIXELS * (5 / 3 if fiber else 1.0)
+        width = max(width, floor / max(getattr(self.canvas, "zoom", 1.0), 1e-3))
         pen = QPen(color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         if self.link.kind == "cable":
             pen.setStyle(Qt.CustomDashLine)
@@ -236,5 +239,8 @@ class LinkItem(QGraphicsItem):
         painter.setPen(pen)
         painter.drawPath(self.path)
         if fiber:
-            painter.setPen(QPen(QColor(tk["canvas"]), 1.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            core = max(1.0, 0.4 * width)
+            painter.setPen(
+                QPen(QColor(tk["canvas"]), core, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            )
             painter.drawPath(self.path)

@@ -86,7 +86,7 @@ class MonteCarloTab(RunGuard, RunRecords, QWidget):
                 "Quantity [unit]",
                 "Monte Carlo (recorded tags)",
                 "± σ (Poisson counting)",
-                "Rate engine (expected)",
+                "Analytic rates (expected)",
                 "z",
             ]
         )
@@ -362,7 +362,7 @@ class MonteCarloTab(RunGuard, RunRecords, QWidget):
         detectors = outcome.tags.truth.get("detectors", {})
         if any(d.get("survival", 1.0) < 0.99 for d in detectors.values()):
             text += (
-                "; dead-time loss above 1%: the rate engine treats detector dead times as "
+                "; dead-time loss above 1%: the analytic rates treat detector dead times as "
                 "independent, so differences of about 1% in coincidences are expected"
             )
         issues = [str(i) for i in outcome.tags.issues]

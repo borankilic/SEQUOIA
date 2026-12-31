@@ -417,7 +417,7 @@ class MainWindow(QMainWindow):
             if not self._layout_restored:
                 self._default_dock_sizes()
             self.hint.setGeometry(self.view.viewport().rect())
-            QTimer.singleShot(0, self.view.fit_to_content)
+            QTimer.singleShot(0, self.view.fit_readable)
 
     def _update_hint(self) -> None:
         self.hint.setVisible(not self.document.setup.instances)
@@ -655,7 +655,7 @@ class MainWindow(QMainWindow):
         plan = plan_layout(self.document, (float(viewport.width()), float(viewport.height())))
         self.scene.apply_layout(plan.positions, plan.rotations)
         self.overlap_bar.hide()
-        self.view.fit_to_content()
+        self.view.fit_readable()
 
     def reset_layout(self) -> None:
         self.restoreState(self._default_state)
@@ -807,7 +807,7 @@ class MainWindow(QMainWindow):
         if not self.maybe_save():
             return False
         self._install_document(SetupDocument(self.library))
-        QTimer.singleShot(0, self.view.fit_to_content)
+        QTimer.singleShot(0, self.view.fit_readable)
         return True
 
     def open_dialog(self) -> bool:
@@ -832,7 +832,7 @@ class MainWindow(QMainWindow):
             self.show_error("Cannot open", f"{path}\n\n{type(exc).__name__}: {exc}")
             return False
         self._add_recent(Path(path))
-        self.view.fit_to_content()
+        self.view.fit_readable()
         self._check_overlap()
         if self.overlap_bar.isVisible():
             self._show_message("Some parts overlap; Auto layout can spread them out.")

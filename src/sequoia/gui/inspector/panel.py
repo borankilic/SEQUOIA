@@ -273,11 +273,10 @@ class InstanceForm(QWidget):
             spec,
             StrEditor(spec),
             self._rename,
-            label="Name",
+            label="ID",
             description=explain("instance", "id"),
             track_default=False,
             glyph=False,
-            inline=True,
         )
         layout.addWidget(self.id_row)
         self.placement_group: CollapsibleGroup | None = None
@@ -473,11 +472,10 @@ class LinkForm(QWidget):
             id_spec,
             StrEditor(id_spec),
             self._rename,
-            label="Name",
+            label="ID",
             description=explain("link", "id"),
             track_default=False,
             glyph=False,
-            inline=True,
         )
         layout.addWidget(self.id_row)
         self.medium_combo = None
@@ -494,12 +492,14 @@ class LinkForm(QWidget):
             self.medium_combo.setToolTip(link_tip)
             self.medium_combo.activated.connect(self._medium_chosen)
             row = QHBoxLayout()
+            row.setSpacing(5)
             type_label = QLabel("Link type")
             type_label.setToolTip(link_tip)
             row.addWidget(type_label)
             row.addWidget(HelpGlyph(link_tip), 0, Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(self.medium_combo, 1)
+            row.addStretch(1)
             layout.addLayout(row)
+            layout.addWidget(self.medium_combo)
         editors: dict = {}
         specs: dict = {}
         self.fiber_editor: LiteralEditor | None = None

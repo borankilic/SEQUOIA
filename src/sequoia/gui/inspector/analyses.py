@@ -37,6 +37,9 @@ _ROLES = {
 }
 
 
+NO_ANALYSES = "No analyses yet — add one to count coincidences or histograms."
+
+
 def tagger_channels(document: SetupDocument) -> list[str]:
     out = []
     for inst in document.setup.instances:
@@ -268,6 +271,9 @@ class AnalysesEditor(QWidget):
         self._index: int | None = None
         self.list = QListWidget()
         self.list.setMaximumHeight(110)
+        self.empty = QLabel(NO_ANALYSES)
+        self.empty.setProperty("role", "muted")
+        self.empty.setWordWrap(True)
         self.add_button = QPushButton("Add")
         self.edit_button = QPushButton("Edit")
         self.remove_button = QPushButton("Remove")
@@ -285,6 +291,7 @@ class AnalysesEditor(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.addWidget(self.list)
+        self._layout.addWidget(self.empty)
         self._layout.addLayout(row)
         self._layout.addWidget(self.hint)
         self._layout.addWidget(self.error)
@@ -314,11 +321,20 @@ class AnalysesEditor(QWidget):
         if self.list.count():
             self.list.setCurrentRow(min(max(current, 0), self.list.count() - 1))
         self.list.blockSignals(False)
+        self._fit_list()
         channels = tagger_channels(self.document)
         self.hint.setText(
             "" if channels else "Add a time tagger and connect detectors to it to define analyses."
         )
         self._update_buttons()
+
+    def _fit_list(self) -> None:
+        count = self.list.count()
+        self.list.setVisible(bool(count))
+        self.empty.setVisible(not count)
+        if count:
+            rows = sum(self.list.sizeHintForRow(i) for i in range(min(count, 5)))
+            self.list.setFixedHeight(min(rows + 2 * self.list.frameWidth() + 2, 110))
 
     def _update_buttons(self) -> None:
         has_row = self.list.currentRow() >= 0

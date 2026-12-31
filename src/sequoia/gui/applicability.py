@@ -273,8 +273,8 @@ def _rate_counts(f: Facts) -> Verdict:
         if f.fock:
             return _limited(
                 "Fock-state light is counted as background",
-                "the rate engine counts Fock-state light as background flux, so its "
-                "photon-number statistics are lost; the Photon counts tab models them",
+                "the count-rate calculation treats Fock-state light as steady background light, "
+                "so its photon-number statistics are lost; the Photon counts tab models them",
                 "use Photon counts for Fock-state inputs, or " + ADD_PAIR,
             )
         return _limited(
@@ -546,8 +546,8 @@ def _after_run(name: str, verdict: Verdict, f: Facts, outcome) -> Verdict:
         )
     if name in RATE_TOOLS and f.counters and outcome.rates is None:
         return _na(
-            "The rate engine could not run",
-            "the rate engine stopped on this setup, so there are no rates",
+            "The count rates could not be calculated",
+            "the count-rate calculation stopped on this setup, so there are no rates",
             FIX_ERRORS,
         )
     if name == "Links":

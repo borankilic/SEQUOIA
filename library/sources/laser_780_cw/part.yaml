@@ -1,7 +1,7 @@
 type: Laser
 manufacturer: generic
 model: 780 nm CW diode laser, collimated
-description: Ideal placeholder part. Replace with the lab's measured values.
+description: Ideal laser, not a vendor part. Replace with the lab's measured values.
 params:
   wavelength: 780 nm
   power: 5 mW

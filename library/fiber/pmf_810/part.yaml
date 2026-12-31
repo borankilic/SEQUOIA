@@ -1,7 +1,7 @@
 type: OpticalFiber
 manufacturer: generic
 model: 810 nm polarization-maintaining fiber
-description: Generic placeholder PM fiber (PANDA-like). Polarization is carried on the slow axis; use the link's polarization transform to model a misaligned launch.
+description: Typical PANDA-style PM fiber, not a vendor part. Polarization is carried on the slow axis; use the link's polarization transform to model a misaligned launch.
 params:
   kind: pm
   mode_field_diameter: {value: 5.5, unit: um, provenance: {source: ideal-default, note: generic value at 810 nm}}

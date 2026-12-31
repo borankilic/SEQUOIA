@@ -355,7 +355,8 @@ BY_TYPE = {
 
 CONTEXTS = {
     "instance": {
-        "id": "The name of this item, used in links, probes and analyses. Renaming it updates "
+        "id": "The short identifier of this item, used in links, probes and analyses. The canvas "
+        "and the title above show it as a readable name (pbs → PBS). Renaming it updates "
         "them all.",
         "x": "Horizontal position on the canvas, in grid cells.",
         "y": "Vertical position on the canvas, in grid cells.",
@@ -364,7 +365,8 @@ CONTEXTS = {
         "flipped": "Mirror the drawing so the ports swap sides. Only changes the drawing.",
     },
     "link": {
-        "id": "The name of this link, used by probes and diagnostics. Renaming it updates them.",
+        "id": "The short identifier of this link, used by probes and diagnostics. Renaming it "
+        "updates them.",
         "length": "Physical path length of the link, e.g. 100 mm or 0.5 m. Free-space beams "
         "diffract over it; fibers add loss and delay (≈ 4.9 ns/m).",
         "lock_to_canvas": "Use the distance between the two ports on the canvas (one grid cell "

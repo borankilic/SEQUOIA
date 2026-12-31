@@ -2,7 +2,7 @@ type: WavePlate
 manufacturer: generic
 model: Zero-order quarter-wave plate, 810 nm
 description: >-
-  Ideal placeholder; the retardance scales as 1/λ from the design wavelength.
+  Ideal wave plate; the retardance scales as 1/λ from the design wavelength.
 params:
   retardance: {value: 0.25, unit: "1", provenance: {source: ideal-default, note: generic placeholder}}
   design_wavelength: {value: 810, unit: nm, provenance: {source: ideal-default, note: generic placeholder}}
