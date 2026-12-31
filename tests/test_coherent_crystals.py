@@ -209,7 +209,7 @@ def test_gaussian_engine_uses_the_coherent_state(cache):
     g = simulate_gaussian(setup, LIB, cache=cache)
     singles = rates.channels["tagger.ch1"]["singles_hz"]
     assert g.rate("tagger.ch1") == pytest.approx(singles, rel=0.01)
-    assert g.rate("tagger.ch1", "tagger.ch3") > 10 * g.rate("tagger.ch1", "tagger.ch4")
+    assert g.rate("tagger.ch1", "tagger.ch4") > 10 * g.rate("tagger.ch1", "tagger.ch3")
 
 
 def test_fock_backend_refuses_the_coherent_group(cache):
