@@ -1,0 +1,29 @@
+name: HOM dip width versus photon bandwidth (Gaussian spectra)
+description: >
+  Literature check of the Hong-Ou-Mandel dip shape (C. K. Hong, Z. Y. Ou and L. Mandel, Phys. Rev.
+  Lett. 59, 2044 (1987)) for photons with Gaussian spectra. A CW-pumped pair source emits
+  frequency-anticorrelated photons with a Gaussian intensity spectrum of FWHM 0.5 nm at 810 nm
+  (state phi+, so both terms HH and VV interfere). The signal passes the delay link 'delay_arm'
+  (0.3 mm = 1 ps) and both photons meet on a free-space 50:50 beam splitter. Expected: a Gaussian
+  dip of visibility 1, C(tau) = C0 [1 - exp(-(2 pi dnu tau)^2 / (4 ln 2))], with intensity FWHM
+  dnu = c dlambda / lambda^2, so the dip FWHM is 4 ln2 / (2 pi dnu) = 0.441 / dnu = 1.93 ps
+  for 0.5 nm (it halves when the bandwidth doubles).
+instances:
+  - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0]}
+  - {id: bs, part: freespace/beamsplitter_50_50, position: [8, 2]}
+  - {id: cpl_1, part: fiber/coupler_f11mm_810, position: [14, 0]}
+  - {id: cpl_2, part: fiber/coupler_f11mm_810, position: [14, 5]}
+  - {id: spad_1, part: detectors/spad_si_generic, position: [20, 0]}
+  - {id: spad_2, part: detectors/spad_si_generic, position: [20, 5]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [26, 2]}
+links:
+  - {id: delay_arm, kind: free_space, from: source.signal, to: bs.in_a, length: 100 mm}
+  - {id: s_idler, kind: free_space, from: source.idler, to: bs.in_b, length: 100 mm}
+  - {id: s_1, kind: free_space, from: bs.out_a, to: cpl_1.in, length: 50 mm}
+  - {id: s_2, kind: free_space, from: bs.out_b, to: cpl_2.in, length: 50 mm}
+  - {id: f_1, kind: fiber, from: cpl_1.out, to: spad_1.in, fiber: fiber/smf_810, length: 1 m}
+  - {id: f_2, kind: fiber, from: cpl_2.out, to: spad_2.in, fiber: fiber/smf_810, length: 1 m}
+  - {id: c_1, kind: cable, from: spad_1.out, to: tagger.ch1, delay: 0 ns}
+  - {id: c_2, kind: cable, from: spad_2.out, to: tagger.ch2, delay: 0 ns}
+analyses:
+  - {name: hom, type: coincidences, channels: [tagger.ch1, tagger.ch2], window: 1 ns, center: auto}

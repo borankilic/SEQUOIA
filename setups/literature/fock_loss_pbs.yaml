@@ -1,0 +1,27 @@
+name: Fock-state photons through loss and a PBS (binomial thinning)
+description: >
+  Photon-number statistics check (beam-splitter model of loss: R. Loudon, The Quantum Theory of
+  Light, 3rd ed., ch. 5; U. Leonhardt, Phys. Rev. A 48, 3265 (1993)). An ideal two-photon Fock
+  source (|2>, H polarized) passes an OD 0.3 neutral-density filter (T = 10^-0.3 = 0.501), a
+  half-wave plate at 22.5 deg (D polarization) and a PBS read by two detectors.
+  Expected with ideal photon-number-resolving detectors: each photon survives with probability T
+  and leaves the PBS through either port with probability 1/2, so the photon numbers are
+  multinomial: P(n_t, n_r) = 2!/(n_t! n_r! (2-n_t-n_r)!) (T/2)^(n_t+n_r) (1-T)^(2-n_t-n_r); the
+  total detected number is Binomial(2, T).
+instances:
+  - {id: photons, part: sources/fock_2photon_810, position: [0, 0]}
+  - {id: nd, part: filters/nd_filter_od0p3, position: [6, 0]}
+  - {id: hwp, part: polarization/hwp_810, position: [12, 0], settings: {angle: 22.5 deg}}
+  - {id: pbs, part: polarization/pbs_ideal, position: [18, 0]}
+  - {id: spad_t, part: detectors/spad_si_generic, position: [24, 0], settings: {input: free_space}}
+  - {id: spad_r, part: detectors/spad_si_generic, position: [18, 6], settings: {input: free_space}}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [30, 3]}
+links:
+  - {id: s1, kind: free_space, from: photons.out, to: nd.in, length: 100 mm}
+  - {id: s2, kind: free_space, from: nd.out, to: hwp.in, length: 50 mm}
+  - {id: s3, kind: free_space, from: hwp.out, to: pbs.in, length: 50 mm}
+  - {id: s_t, kind: free_space, from: pbs.out_t, to: spad_t.in, length: 50 mm}
+  - {id: s_r, kind: free_space, from: pbs.out_r, to: spad_r.in, length: 50 mm}
+  - {id: c_t, kind: cable, from: spad_t.out, to: tagger.ch1, delay: 0 ns}
+  - {id: c_r, kind: cable, from: spad_r.out, to: tagger.ch2, delay: 0 ns}
+analyses: []
