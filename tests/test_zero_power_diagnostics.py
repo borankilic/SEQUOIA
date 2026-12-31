@@ -36,3 +36,17 @@ def test_fiber_multimode_still_fires_for_real_light():
     subjects = {i.subject for i in r.issues if i.code == "fiber_multimode"}
     assert subjects == {"link 'f_signal'", "link 'f_idler'"}
     assert "fiber_multimode" not in {i.code for i in simulate(spdc_car("10 mW"), LIBRARY).issues}
+
+
+def test_fock_only_setups_do_not_warn_about_missing_pair_sources():
+    from sequoia.engines.outcome import compute_outcome
+    from sequoia.library.store import Library
+    from sequoia.setup.io import load_setup
+
+    root = Path(__file__).resolve().parents[1]
+    outcome = compute_outcome(
+        load_setup(root / "templates" / "fock_hom.yaml"), Library(root / "library"), None, None
+    )
+    codes = {i.code for i in outcome.issues}
+    assert "no_pair_source" not in codes
+    assert "fock_source_mean_flux" in codes

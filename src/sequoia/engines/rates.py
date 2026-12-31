@@ -2363,15 +2363,12 @@ def simulate_rates(
         }
         for s in engine.sources
     }
-    if not engine.sources and engine.detectors:
+    if not engine.sources and engine.detectors and not engine.fock_sources():
         engine.issue(
             "warning",
             "no_pair_source",
             "setup",
-            "no component emitted photon pairs; only the mean flux of the Fock-state sources, "
-            "classical leakage and dark counts are reported"
-            if engine.fock_sources()
-            else "no component emitted photon pairs; only classical leakage and dark counts are "
+            "no component emitted photon pairs; only classical leakage and dark counts are "
             "reported",
         )
     links = {}
