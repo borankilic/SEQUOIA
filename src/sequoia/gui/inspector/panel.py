@@ -1,8 +1,10 @@
+import html
 from typing import Any
 
 from pydantic import ValidationError
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -18,6 +20,8 @@ from sequoia.components.base import get_component
 from sequoia.data import Length
 from sequoia.errors import SequoiaError
 from sequoia.gui.document import MAX_ABS_CELLS, SetupDocument
+from sequoia.gui.fock_common import FlowLayout
+from sequoia.gui.help_text import explain, explain_section, explain_type, tooltip_html
 from sequoia.gui.inspector.analyses import AnalysesEditor
 from sequoia.gui.inspector.fields import (
     MISSING,
@@ -26,6 +30,7 @@ from sequoia.gui.inspector.fields import (
     Editor,
     FieldRow,
     FieldSpec,
+    HelpGlyph,
     LiteralEditor,
     ModelForm,
     NumberEditor,
@@ -34,8 +39,10 @@ from sequoia.gui.inspector.fields import (
     analyze,
     error_message,
     make_editor,
+    section_title,
 )
 from sequoia.gui.inspector.measurement import MeasurementEditor
+from sequoia.gui.names import channel_label, humanize_id, part_title, type_name
 from sequoia.setup.model import CableLink, FiberLink, FiberPolarization, FreeSpaceLink
 from sequoia.setup.validate import FIBER_TYPE
 
@@ -51,18 +58,8 @@ LINK_LABELS = {
     "polarization": "Polarization transform",
     "delay": "Cable delay",
 }
-LINK_HINTS = {
-    "length": "Physical path length of the link, e.g. 100 mm or 0.5 m.",
-    "lock_to_canvas": "Use the distance between the two ports on the canvas "
-    "(one grid cell is the setup's grid cell size) instead of a typed length.",
-    "medium": "Propagation medium of the free-space path.",
-    "fiber": "Library fiber part this link is made of.",
-    "connector_loss_db": "Extra loss of this fiber link in dB (connectors, splices, bends); "
-    "0 by default. Fiber attenuation per length comes from the fiber part.",
-    "polarization": "Fixed polarization rotation of the fiber.",
-    "delay": "Signal delay of the cable, e.g. 5 ns.",
-}
 LINK_EXAMPLES = {"length": "100 mm", "delay": "5 ns"}
+_LINK_KINDS = {"free_space": "Free-space", "fiber": "Fiber", "cable": "Cable"}
 
 
 def _label(text: str, role: str = "", wrap: bool = True) -> QLabel:
@@ -204,22 +201,51 @@ class PartHeader(QWidget):
         except SequoiaError as exc:
             self.error = str(exc)
         if self.part is not None:
-            title = " ".join(p for p in (self.part.manufacturer, self.part.model) if p)
-            title = title or part_ref.rsplit("/", 1)[-1]
-            head = _label(f"<b>{title}</b>")
-            layout.addWidget(head)
-            layout.addWidget(_label(f"{self.part.type} ({kind}) - {part_ref}", "muted"))
+            title = part_title(self.part.manufacturer, self.part.model, part_ref)
+            layout.addWidget(_label(f"<b>{humanize_id(item_id)}</b>"))
+            layout.addWidget(_label(title))
+            what = "probe" if kind == "p" else type_name(self.part.type, long=True)
+            kind_line = _label(what, "muted")
+            about = explain_type(self.part.type)
+            entry = f"Library entry: {part_ref}"
+            kind_line.setToolTip(tooltip_html(what, f"{about} {entry}" if about else entry))
+            layout.addWidget(kind_line)
             if self.part.serial:
                 layout.addWidget(_label(f"serial {self.part.serial}", "muted"))
             if self.part.description:
-                layout.addWidget(_label(self.part.description))
+                self.about = _label("", "muted")
+                self.about.setTextFormat(Qt.TextFormat.RichText)
+                self.about.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+                self.about.linkActivated.connect(self._toggle_about)
+                self._about_full = False
+                self._show_about()
+                layout.addWidget(self.about)
         else:
             layout.addWidget(_label(f"<b>{part_ref}</b>"))
             layout.addWidget(_label(self.error or "", "error"))
-        layout.addWidget(_label(f"id: {item_id}", "muted"))
         self.issue = _label("", "error")
         self.issue.setVisible(False)
         layout.addWidget(self.issue)
+
+    _ABOUT_LIMIT = 150
+
+    def _show_about(self) -> None:
+        text = self.part.description.strip()
+        if len(text) <= self._ABOUT_LIMIT:
+            self.about.setText(html.escape(text, quote=False))
+            return
+        if self._about_full:
+            self.about.setText(f"{html.escape(text, quote=False)} <a href='less'>Less</a>")
+            return
+        cut = text.rfind(". ", 0, self._ABOUT_LIMIT)
+        cut = cut + 1 if cut > 40 else text.rfind(" ", 0, self._ABOUT_LIMIT)
+        self.about.setText(
+            f"{html.escape(text[:cut].rstrip(), quote=False)} … <a href='more'>More</a>"
+        )
+
+    def _toggle_about(self, _link: str) -> None:
+        self._about_full = not self._about_full
+        self._show_about()
 
     def set_issue(self, message: str | None) -> None:
         self.issue.setText(message or "")
@@ -247,29 +273,54 @@ class InstanceForm(QWidget):
             spec,
             StrEditor(spec),
             self._rename,
-            description="The identifier used in links, probes and analyses; renaming updates them.",
+            label="ID",
+            description=explain("instance", "id"),
             track_default=False,
+            glyph=False,
         )
         layout.addWidget(self.id_row)
-        if tag == "i":
-            layout.addWidget(self._build_placement())
+        self.placement_group: CollapsibleGroup | None = None
         part = self.header.part
         if part is not None:
             cls = get_component(part.type)
             settings_cls = cls.Settings
             if settings_cls.model_fields:
-                layout.addWidget(_label("<b>Settings</b>"))
-                self.settings_form = ModelForm(settings_cls, self._set_setting)
+                layout.addWidget(section_title("Settings", explain_section("settings")))
+                self.settings_form = ModelForm(
+                    settings_cls, self._set_setting, help_type=part.type, help_group="settings"
+                )
                 layout.addWidget(self.settings_form)
             else:
                 layout.addWidget(_label("This component has no settings.", "muted"))
+        if tag == "i":
+            self.placement_group = CollapsibleGroup(
+                "Placement", self._build_placement(), help_text=explain_section("placement")
+            )
+            self.placement_group.set_expanded(InstanceForm.placement_open)
+            self.placement_group.toggle.toggled.connect(self._placement_toggled)
+            layout.addWidget(self.placement_group)
+        if part is not None:
             params_cls = cls.Params
             if params_cls.model_fields:
-                self.overrides_form = ModelForm(params_cls, self._set_override, override_mode=True)
-                self.overrides_group = CollapsibleGroup("Overrides", self.overrides_form)
+                self.overrides_form = ModelForm(
+                    params_cls,
+                    self._set_override,
+                    override_mode=True,
+                    help_type=part.type,
+                    help_group="params",
+                )
+                self.overrides_group = CollapsibleGroup(
+                    "Overrides", self.overrides_form, help_text=explain_section("overrides")
+                )
                 layout.addWidget(self.overrides_group)
         layout.addStretch(1)
         self.refresh()
+
+    placement_open = False
+
+    @staticmethod
+    def _placement_toggled(checked: bool) -> None:
+        InstanceForm.placement_open = checked
 
     def _placed(self):
         s = self.document.setup
@@ -292,7 +343,8 @@ class InstanceForm(QWidget):
     def _build_placement(self) -> QWidget:
         box = QWidget()
         layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(4)
         doc, iid = self.document, self.item_id
 
         def float_spec(minimum=None, maximum=None) -> FieldSpec:
@@ -310,48 +362,41 @@ class InstanceForm(QWidget):
         def commit_rot(_name, value):
             doc.rotate_instance(iid, float(value))
 
-        def commit_flip(_name, value):
-            if bool(value) != self._placed().flipped:
-                doc.flip_instance(iid)
+        def row(name, label, spec, commit):
+            field_row = FieldRow(
+                name,
+                spec,
+                NumberEditor(spec),
+                commit,
+                label=label,
+                description=explain("instance", name),
+                track_default=False,
+                glyph=False,
+                inline=True,
+            )
+            spin = field_row.editor.spin
+            spin.setMinimumWidth(60)
+            spin.setMaximumWidth(76)
+            return field_row
 
+        cells = float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS)
         rows = {
-            "x": FieldRow(
-                "x (cells)",
-                float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS),
-                NumberEditor(float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS)),
-                commit_pos(0),
-                track_default=False,
-            ),
-            "y": FieldRow(
-                "y (cells)",
-                float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS),
-                NumberEditor(float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS)),
-                commit_pos(1),
-                track_default=False,
-            ),
-            "rotation": FieldRow(
-                "rotation (deg)",
-                float_spec(0.0, 360.0),
-                NumberEditor(float_spec(0.0, 360.0)),
-                commit_rot,
-                track_default=False,
-            ),
-            "flipped": FieldRow(
-                "flipped",
-                FieldSpec("bool"),
-                make_editor(FieldSpec("bool")),
-                commit_flip,
-                track_default=False,
-            ),
+            "x": row("x", "X", cells, commit_pos(0)),
+            "y": row("y", "Y", float_spec(-MAX_ABS_CELLS, MAX_ABS_CELLS), commit_pos(1)),
+            "rotation": row("rotation", "Rotation (°)", float_spec(0.0, 360.0), commit_rot),
         }
         rows["rotation"].editor.spin.setSingleStep(15.0)
         self.placement = rows
+        line = FlowLayout(margins=(0, 0, 0, 0), spacing=(12, 4))
+        for field_row in rows.values():
+            line.addWidget(field_row)
+        layout.addLayout(line)
         self.rotation_slider = QSlider(Qt.Orientation.Horizontal)
         self.rotation_slider.setRange(0, 23)
         self.rotation_slider.setPageStep(6)
         self.rotation_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
         self.rotation_slider.setTickInterval(6)
-        self.rotation_slider.setToolTip("Rotation in 15 degree steps")
+        self.rotation_slider.setToolTip("Rotation in 15° steps")
         self._slider_loading = False
 
         def slide(value: int) -> None:
@@ -363,11 +408,21 @@ class InstanceForm(QWidget):
                 pass
 
         self.rotation_slider.valueChanged.connect(slide)
-        layout.addWidget(_label("<b>Placement</b>"))
-        for name, row in rows.items():
-            layout.addWidget(row)
-            if name == "rotation":
-                layout.addWidget(self.rotation_slider)
+        self.flip_box = QCheckBox("Flip")
+        flip_text = explain("instance", "flipped") or ""
+        self.flip_box.setToolTip(tooltip_html("Flip", flip_text) if flip_text else "")
+
+        def flip(checked: bool) -> None:
+            if bool(checked) != self._placed().flipped:
+                doc.flip_instance(iid)
+
+        self.flip_box.toggled.connect(flip)
+        second = QHBoxLayout()
+        second.setContentsMargins(0, 0, 0, 0)
+        second.setSpacing(10)
+        second.addWidget(self.rotation_slider, 1)
+        second.addWidget(self.flip_box)
+        layout.addLayout(second)
         return box
 
     def refresh(self) -> None:
@@ -378,7 +433,9 @@ class InstanceForm(QWidget):
             self.placement["x"].refresh(x)
             self.placement["y"].refresh(y)
             self.placement["rotation"].refresh(placed.rotation)
-            self.placement["flipped"].refresh(placed.flipped)
+            self.flip_box.blockSignals(True)
+            self.flip_box.setChecked(bool(placed.flipped))
+            self.flip_box.blockSignals(False)
             self._slider_loading = True
             self.rotation_slider.setValue(int(round(placed.rotation / 15.0)) % 24)
             self._slider_loading = False
@@ -405,16 +462,20 @@ class LinkForm(QWidget):
         self.link_kind = link.kind
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_label(f"<b>Link {link.id}</b>"))
-        layout.addWidget(_label(f"{link.kind}: {link.src} -> {link.dst}", "muted"))
+        layout.addWidget(
+            section_title(f"{_LINK_KINDS.get(link.kind, link.kind)} link", explain_section("link"))
+        )
+        layout.addWidget(_label(f"{channel_label(link.src)} → {channel_label(link.dst)}", "muted"))
         id_spec = FieldSpec("str")
         self.id_row = FieldRow(
             "id",
             id_spec,
             StrEditor(id_spec),
             self._rename,
-            description="The identifier used by probes and diagnostics; renaming updates them.",
+            label="ID",
+            description=explain("link", "id"),
             track_default=False,
+            glyph=False,
         )
         layout.addWidget(self.id_row)
         self.medium_combo = None
@@ -427,16 +488,18 @@ class LinkForm(QWidget):
             self.medium_combo.addItem("Air (free space)", "free_space")
             self.medium_combo.addItem("Fiber (inserts launch couplers)", "fiber")
             self.medium_combo.setCurrentIndex(0 if link.kind == "free_space" else 1)
-            self.medium_combo.setToolTip(
-                "Carry the beam through air or through an optical fiber. Switching an air link "
-                "to fiber inserts a launch and a receive fiber coupler; switching back removes "
-                "them again."
-            )
+            link_tip = tooltip_html("Link type", explain("link", "link_type"))
+            self.medium_combo.setToolTip(link_tip)
             self.medium_combo.activated.connect(self._medium_chosen)
             row = QHBoxLayout()
-            row.addWidget(QLabel("Link type"))
-            row.addWidget(self.medium_combo, 1)
+            row.setSpacing(5)
+            type_label = QLabel("Link type")
+            type_label.setToolTip(link_tip)
+            row.addWidget(type_label)
+            row.addWidget(HelpGlyph(link_tip), 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addStretch(1)
             layout.addLayout(row)
+            layout.addWidget(self.medium_combo)
         editors: dict = {}
         specs: dict = {}
         self.fiber_editor: LiteralEditor | None = None
@@ -455,7 +518,7 @@ class LinkForm(QWidget):
             editors=editors,
             specs=specs,
             labels=LINK_LABELS,
-            descriptions=LINK_HINTS,
+            help_type="link",
             required=("length", "delay", "fiber"),
         )
         for name, text in LINK_EXAMPLES.items():
@@ -490,8 +553,8 @@ class LinkForm(QWidget):
             if info.type == FIBER_TYPE:
                 kind = self.document._fiber_kind(info.ref)
                 tag = self._FIBER_KINDS.get(kind, "?")
-                name = " ".join(p for p in (info.manufacturer, info.model) if p)
-                items.append((f"[{tag}] {name} ({info.ref})" if name else info.ref, info.ref))
+                name = part_title(info.manufacturer, info.model, info.ref)
+                items.append((f"[{tag}] {name}", info.ref))
         items.sort(key=lambda x: x[0])
         editor.set_choices(items)
         return editor
@@ -538,29 +601,45 @@ class SetupForm(QWidget):
         self.document = document
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_label("<b>Setup</b>"))
+        layout.addWidget(section_title("Setup", explain_section("setup")))
         spec = FieldSpec("str")
         self.rows: dict[str, FieldRow] = {
-            "name": FieldRow("name", spec, make_editor(spec), self._name, track_default=False),
+            "name": FieldRow(
+                "Name",
+                spec,
+                make_editor(spec),
+                self._name,
+                description=explain("setup", "name"),
+                track_default=False,
+                glyph=False,
+            ),
             "description": FieldRow(
-                "description", spec, MultilineEditor(), self._description, track_default=False
+                "Description",
+                spec,
+                MultilineEditor(),
+                self._description,
+                description=explain("setup", "description"),
+                track_default=False,
+                glyph=False,
             ),
             "grid_cell": FieldRow(
-                "grid cell",
+                "Grid cell size",
                 analyze(Length),
                 make_editor(analyze(Length)),
                 self._grid,
-                description="physical size of one canvas grid cell (used by lock-to-canvas links)",
+                description=explain("setup", "grid_cell"),
                 track_default=False,
             ),
         }
         for row in self.rows.values():
             layout.addWidget(row)
-        layout.addWidget(_label("<b>Analyses</b>"))
+        layout.addWidget(section_title("Analyses", explain_section("analyses")))
         self.analyses = AnalysesEditor(document)
         layout.addWidget(self.analyses)
         self.measurement = MeasurementEditor(document, self)
-        self.measurement_group = CollapsibleGroup("Measurement", self.measurement, self)
+        self.measurement_group = CollapsibleGroup(
+            "Measurement", self.measurement, self, help_text=explain_section("measurement")
+        )
         self.measurement_group.set_expanded(document.setup.measurement is not None)
         layout.addWidget(self.measurement_group)
         self.summary = _label("", "muted")
@@ -589,7 +668,7 @@ class SetupForm(QWidget):
             "Measurement (defined)" if s.measurement is not None else "Measurement"
         )
         self.summary.setText(
-            f"{len(s.instances)} instances, {len(s.links)} links, {len(s.probes)} probes"
+            f"{len(s.instances)} components, {len(s.links)} links, {len(s.probes)} probes"
         )
 
 

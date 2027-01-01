@@ -4,13 +4,12 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
-    QHBoxLayout,
     QLabel,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
-    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -39,7 +38,7 @@ from sequoia.fock.run import (
     run_editor_experiment,
     run_setup_request,
 )
-from sequoia.gui.fock_common import BAR_LIMIT, parse_filter
+from sequoia.gui.fock_common import BAR_LIMIT, AdaptiveSplitter, FlowLayout, parse_filter
 from sequoia.gui.fock_editor import (
     DETECTOR_CHOICES,
     ELEMENT_TYPES,
@@ -107,31 +106,36 @@ class FockTab(RunGuard, QWidget):
         self.duration.setRange(0.0, 1e9)
         self.duration.setDecimals(6)
         self.duration.setValue(1.0)
-        self.duration.setPrefix("duration ")
+        self.duration.setPrefix("Duration ")
         self.duration.setSuffix(" s")
+        self.duration.setToolTip("Acquisition time for the expected counts")
         self.n_max_pairs = QSpinBox()
         self.n_max_pairs.setRange(0, 12)
-        self.n_max_pairs.setSpecialValueText("pairs: auto")
-        self.n_max_pairs.setPrefix("max pairs ")
+        self.n_max_pairs.setSpecialValueText("Max pairs: auto")
+        self.n_max_pairs.setPrefix("Max pairs ")
+        self.n_max_pairs.setToolTip("Pair-number truncation of the pair sources (auto: by weight)")
         self.detector_mode = QComboBox()
-        self.detector_mode.addItems(["setup detectors", "ideal PNR"])
+        self.detector_mode.addItems(["Setup detectors", "Ideal PNR"])
+        self.detector_mode.setToolTip(
+            "Use the drawn SPAD/SNSPD detectors, or ideal photon-number-resolving ones"
+        )
         self.open_button = QPushButton("Open circuit...")
         self.save_button = QPushButton("Save circuit...")
         self.import_button = QPushButton("Import Perceval GUI circuit...")
         self.backend = QComboBox()
-        self.backend.addItem("native")
+        self.backend.addItem("Native engine", "native")
         from sequoia.fock.perceval_bridge import perceval_version
 
         if perceval_version() is not None:
-            self.backend.addItem("perceval")
+            self.backend.addItem("Perceval", "perceval")
         self.shots = QSpinBox()
         self.shots.setRange(0, 100_000_000)
         self.shots.setValue(0)
-        self.shots.setPrefix("shots ")
+        self.shots.setPrefix("Shots ")
         self.seed = QSpinBox()
         self.seed.setRange(0, 2_147_483_647)
         self.seed.setValue(1)
-        self.seed.setPrefix("seed ")
+        self.seed.setPrefix("Seed ")
         self.run_button = QPushButton("Run")
         self.run_button.setDefault(True)
         self.cancel_button = QPushButton("Cancel")
@@ -205,40 +209,43 @@ class FockTab(RunGuard, QWidget):
         ):
             setattr(self, name, getattr(self.setup_view, name))
 
-        row_a = QHBoxLayout()
-        row_a.setContentsMargins(6, 4, 6, 0)
+        row_a = FlowLayout(margins=(6, 4, 6, 0))
         for w in (
             self.mode_box,
             self.import_setup_button,
             self.extract_button,
             self.inventory_button,
-            self.duration,
-            self.n_max_pairs,
-            self.detector_mode,
             self.export_run_button,
             self.open_button,
             self.save_button,
             self.import_button,
-        ):
-            row_a.addWidget(w)
-        row_a.addStretch(1)
-        row_b = QHBoxLayout()
-        row_b.setContentsMargins(6, 0, 6, 0)
-        for w in (
-            self.backend,
-            self.shots,
-            self.seed,
             self.run_button,
             self.cancel_button,
             self.progress,
         ):
-            row_b.addWidget(w)
-        row_b.addWidget(self.status, 1)
-        row_c = QHBoxLayout()
-        row_c.setContentsMargins(6, 0, 6, 4)
-        row_c.addWidget(self.estimate_label, 1)
+            row_a.add(w)
+        row_b = FlowLayout(margins=(6, 0, 6, 0))
+        for w in (
+            self.detector_mode,
+            self.duration,
+            self.n_max_pairs,
+            self.backend,
+            self.shots,
+            self.seed,
+            self.status,
+        ):
+            row_b.add(w)
+        self.detector_mode.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        for w, sample in (
+            (self.duration, "Duration 99999.000000 s"),
+            (self.n_max_pairs, "Max pairs: auto"),
+            (self.shots, "Shots 100000000"),
+            (self.seed, "Seed 2147483647"),
+        ):
+            w.setFixedWidth(w.fontMetrics().horizontalAdvance(sample) + 48)
+        self.estimate_label.setContentsMargins(6, 0, 6, 4)
 
-        editor_page = QSplitter()
+        editor_page = AdaptiveSplitter()
         editor_page.addWidget(self.editor)
         editor_page.addWidget(self.editor_results)
         editor_page.setStretchFactor(0, 1)
@@ -250,7 +257,7 @@ class FockTab(RunGuard, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(row_a)
         layout.addLayout(row_b)
-        layout.addLayout(row_c)
+        layout.addWidget(self.estimate_label)
         layout.addWidget(self.stack, 1)
 
         self.inventory_button.toggled.connect(self.info_tabs.setVisible)
@@ -278,6 +285,9 @@ class FockTab(RunGuard, QWidget):
         self._saved_key = self.editor_key()
         self.mode_box.setCurrentIndex(0 if provider is not None else 1)
         self._mode_changed()
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     @property
     def setup_mode(self) -> bool:
@@ -326,7 +336,7 @@ class FockTab(RunGuard, QWidget):
             self.detector_mode.currentIndex(),
             self.shots.value(),
             self.seed.value(),
-            self.backend.currentText(),
+            self.backend.currentData(),
             self.max_photons.value(),
         )
 
@@ -446,7 +456,7 @@ class FockTab(RunGuard, QWidget):
             max_photons=self.max_photons.value(),
             shots=self.shots.value(),
             seed=self.seed.value(),
-            backend=self.backend.currentText(),
+            backend=self.backend.currentData(),
         )
         return lambda should_cancel, progress: run_setup_request(req, should_cancel, progress)
 

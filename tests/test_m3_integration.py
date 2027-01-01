@@ -319,7 +319,12 @@ def test_hbt_coincidences_window_car_and_heralding(hbt):
     h, _, result = hbt
     ana = result.analyses["herald_a"]
     c_all = h.coincidence_all_time()
-    surv = h.survival("herald") * h.survival("a")
+    # a pair blanks both detectors: joint survival for equal dead times (docs/conventions.md)
+    tau = h.spad.dead_time.si
+    r_h, r_a = sum(h.incident("herald")), sum(h.incident("a"))
+    x = (r_h - r_a) * tau
+    f = tau / (r_h * tau + x / math.expm1(x))
+    surv = h.survival("herald") * h.survival("a") / (1.0 - c_all * f)
     assert ana["window_fraction"] == pytest.approx(h.f_w, rel=2e-3)
     assert ana["coincidence_rate_hz"] == pytest.approx(c_all * surv, rel=5e-3)
     true_expected = c_all * surv * h.f_w
@@ -336,7 +341,9 @@ def test_hbt_coincidences_window_car_and_heralding(hbt):
         h.chain("signal", "a") * h.chain("idler", "herald")
         + h.chain("signal", "herald") * h.chain("idler", "a")
     ) / (h.chain("signal", "herald") + h.chain("idler", "herald"))
-    assert ana["heralding_b_given_a"] == pytest.approx(klyshko * h.f_w * h.survival("a"), rel=1e-2)
+    assert ana["heralding_b_given_a"] == pytest.approx(
+        klyshko * h.f_w * surv / h.survival("herald"), rel=1e-2
+    )
     assert 0.2 < ana["heralding_b_given_a"] < 0.25
 
 
@@ -489,7 +496,7 @@ def hom_pump_waist(setup):
 
 
 def hom_engine_series(setup, delays_ps):
-    base = link_lengths(setup)["delay_arm"]
+    base = 0.1
     out = []
     for d in delays_ps:
         s = setup.model_copy(deep=True)
@@ -516,10 +523,12 @@ def hom_spdcalc_series(setup, temperature_c, bandwidth_nm, delays_ps):
             ),
         )
     )
-    return np.array(s.hom_rate_series([d * 1e-12 for d in delays_ps], s.optimum_range(300)))
+    # spdcalc refers the photons to their waist planes: its dip sits (z_i - z_s)/c further out
+    shift = (s.idler_waist_position_um - s.signal_waist_position_um) * 1e-6 / C
+    return np.array(s.hom_rate_series([d * 1e-12 + shift for d in delays_ps], s.optimum_range(300)))
 
 
-def normalised(series, delays_ps, far=4.5, centre=2.25):
+def normalised(series, delays_ps, far=4.5, centre=1.79):
     mask = np.abs(np.asarray(delays_ps) - centre) >= far
     return series / series[mask].mean()
 
@@ -550,18 +559,19 @@ def test_hom_example_runs_clean_and_dip_is_where_walkoff_puts_it(emission_cache,
         "no_tagger_connection",
     }
     assert not bad & set(codes(r)), codes(r)
-    delays = np.arange(1.5, 3.01, 0.25)
+    delays = np.arange(1.0, 2.51, 0.25)
     y = hom_engine_series(hom_setup, delays)
     far = hom_engine_series(hom_setup, [-8.0, 12.0]).mean()
     rel = y / far
     assert rel.min() < 0.01
-    assert delays[int(np.argmin(rel))] == pytest.approx(2.25, abs=0.25)
+    assert delays[int(np.argmin(rel))] == pytest.approx(1.79, abs=0.125)
+    assert link_lengths(hom_setup)["delay_arm"] == pytest.approx(0.1 + 1.79e-12 * C, abs=0.02e-3)
 
 
 def cw_hom_from_spdcalc_jsa(setup, temperature_c, delays_ps):
     """CW (single sum frequency) HOM rate from spdcalc's own jsa(): 1 - Re sum F(nu) F*(nu_bar)
     exp(2 pi i (nu - nu_bar) tau) / sum |F|^2, with F(nu) = jsa(nu, nu_p - nu) and the exchanged
-    amplitude jsa(nu_p - nu, nu)."""
+    amplitude jsa(nu_p - nu, nu), both referred to the exit face as the engine does."""
     crystal = part("nonlinear/ppktp_type2_10mm")
     waist = hom_pump_waist(setup)
     period = design_period_um(
@@ -580,8 +590,11 @@ def cw_hom_from_spdcalc_jsa(setup, temperature_c, delays_ps):
     nu_p = C / 405e-9
     nu = np.linspace(C / 812.5e-9, C / 807.5e-9, 2500)
     w, w_bar = 2.0 * np.pi * nu, 2.0 * np.pi * (nu_p - nu)
+    z_s, z_i = s.signal_waist_position_um * 1e-6, s.idler_waist_position_um * 1e-6
     f = np.nan_to_num(np.array([js.jsa(a, b) for a, b in zip(w, w_bar, strict=True)]))
     g = np.nan_to_num(np.array([js.jsa(b, a) for a, b in zip(w, w_bar, strict=True)]))
+    f = f * np.exp(-1j * (w * z_s + w_bar * z_i) / C)
+    g = g * np.exp(-1j * (w_bar * z_s + w * z_i) / C)
     total = np.sum(np.abs(f) ** 2)
     cross = f * np.conj(g)
     return np.array(
@@ -606,7 +619,7 @@ def test_hom_cw_dip_matches_spdcalc_jsa_exchange_integral(emission_cache, hom_se
         l_r, r_r = dip_fwhm(delays, ref)
         assert (r_e - l_e) == pytest.approx(r_r - l_r, rel=0.03)
         assert 1.5 < r_e - l_e < 2.5
-    fine = np.arange(2.0, 2.51, 0.05)
+    fine = np.arange(1.55, 2.06, 0.05)
     setup = hom_setup.model_copy(deep=True)
     set_settings_temperature(setup, 25.0)
     set_overrides(setup, "crystal", dnu="200 MHz")
@@ -642,7 +655,7 @@ def test_hom_dip_depth_follows_pump_bandwidth_towards_cw_limit(emission_cache, h
         else:
             nu = C * bandwidth_nm * 1e-9 / (405e-9) ** 2
             set_overrides(setup, "pump", pulse_width=f"{0.441 / nu * 1e12} ps")
-        delays = np.array([2.0, 2.25, 2.5, 8.0, -6.0])
+        delays = np.array([1.55, 1.8, 2.05, 8.0, -6.0])
         y = hom_engine_series(setup, delays)
         depth.append(y[:3].min() / y[3:].mean())
     assert depth[0] > depth[1] > depth[2]
@@ -655,7 +668,7 @@ def test_hom_degenerate_temperature_gives_full_visibility_and_orthogonal_photons
 ):
     setup = hom_setup.model_copy(deep=True)
     set_overrides(setup, "crystal", dnu="200 MHz")
-    delays = np.arange(1.75, 2.76, 0.25)
+    delays = np.arange(1.3, 2.31, 0.25)
     y = hom_engine_series(setup, delays)
     flat = hom_engine_series(setup, [-8.0, 14.0])
     assert flat[0] == pytest.approx(flat[1], rel=1e-3)

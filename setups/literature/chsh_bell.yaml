@@ -1,0 +1,49 @@
+name: CHSH Bell test with polarization-entangled pairs (Aspect 1982; Kwiat et al. 1995)
+description: >-
+  Literature check of the CHSH test (J. F. Clauser, M. A. Horne, A. Shimony and R. A. Holt, Phys.
+  Rev. Lett. 23, 880 (1969); A. Aspect, P. Grangier and G. Roger, Phys. Rev. Lett. 49, 91 (1982); P.
+  G. Kwiat et al., Phys. Rev. Lett. 75, 4337 (1995)). A Φ⁺ source with Werner visibility V feeds two
+  HWP + QWP + PBS analysers with all four outcomes detected. With HWP settings a = 0°, 22.5° and b =
+  11.25°, 33.75° (polarizer angles 0°, 45° and 22.5°, 67.5°) the expected value is S = 2√2·V (2.744
+  for V = 0.97); |S| ≤ 2 for V ≤ 1/√2.
+instances:
+  - {id: source, part: nonlinear/entangled_810_generic, position: [0, 0], overrides: {visibility: 0.97}}
+  - {id: hwp_a, part: polarization/hwp_810, position: [7, -5], settings: {angle: 0 deg}}
+  - {id: qwp_a, part: polarization/qwp_810, position: [11, -5], settings: {angle: 0 deg}}
+  - {id: pbs_a, part: polarization/pbs_ideal, position: [15, -5], flipped: true, rotation: 180}
+  - {id: hwp_b, part: polarization/hwp_810, position: [7, 5], settings: {angle: 11.25 deg}}
+  - {id: qwp_b, part: polarization/qwp_810, position: [11, 5], settings: {angle: 0 deg}}
+  - {id: pbs_b, part: polarization/pbs_ideal, position: [15, 5]}
+  - {id: cpl_at, part: fiber/coupler_f11mm_810, position: [20, -5]}
+  - {id: cpl_ar, part: fiber/coupler_f11mm_810, position: [15, -10], rotation: 90}
+  - {id: cpl_bt, part: fiber/coupler_f11mm_810, position: [20, 5]}
+  - {id: cpl_br, part: fiber/coupler_f11mm_810, position: [15, 10], rotation: 270}
+  - {id: snspd_at, part: detectors/snspd_generic, position: [26, -5]}
+  - {id: snspd_ar, part: detectors/snspd_generic, position: [22, -12]}
+  - {id: snspd_bt, part: detectors/snspd_generic, position: [26, 5]}
+  - {id: snspd_br, part: detectors/snspd_generic, position: [22, 12]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [36, 0]}
+links:
+  - {id: s_a1, kind: free_space, from: source.signal, to: hwp_a.in, length: 100 mm}
+  - {id: s_a2, kind: free_space, from: hwp_a.out, to: qwp_a.in, length: 30 mm}
+  - {id: s_a3, kind: free_space, from: qwp_a.out, to: pbs_a.in, length: 30 mm}
+  - {id: s_at, kind: free_space, from: pbs_a.out_t, to: cpl_at.in, length: 100 mm}
+  - {id: s_ar, kind: free_space, from: pbs_a.out_r, to: cpl_ar.in, length: 100 mm}
+  - {id: s_b1, kind: free_space, from: source.idler, to: hwp_b.in, length: 100 mm}
+  - {id: s_b2, kind: free_space, from: hwp_b.out, to: qwp_b.in, length: 30 mm}
+  - {id: s_b3, kind: free_space, from: qwp_b.out, to: pbs_b.in, length: 30 mm}
+  - {id: s_bt, kind: free_space, from: pbs_b.out_t, to: cpl_bt.in, length: 100 mm}
+  - {id: s_br, kind: free_space, from: pbs_b.out_r, to: cpl_br.in, length: 100 mm}
+  - {id: f_at, kind: fiber, from: cpl_at.out, to: snspd_at.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_ar, kind: fiber, from: cpl_ar.out, to: snspd_ar.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_bt, kind: fiber, from: cpl_bt.out, to: snspd_bt.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: f_br, kind: fiber, from: cpl_br.out, to: snspd_br.in, fiber: fiber/smf_810, length: 2 m}
+  - {id: c_at, kind: cable, from: snspd_at.out, to: tagger.ch1, delay: 0 ns}
+  - {id: c_ar, kind: cable, from: snspd_ar.out, to: tagger.ch2, delay: 0 ns}
+  - {id: c_bt, kind: cable, from: snspd_bt.out, to: tagger.ch3, delay: 0 ns}
+  - {id: c_br, kind: cable, from: snspd_br.out, to: tagger.ch4, delay: 0 ns}
+analyses:
+  - {name: tt, type: coincidences, channels: [tagger.ch1, tagger.ch3], window: 200 ps, center: auto}
+  - {name: tr, type: coincidences, channels: [tagger.ch1, tagger.ch4], window: 200 ps, center: auto}
+  - {name: rt, type: coincidences, channels: [tagger.ch2, tagger.ch3], window: 200 ps, center: auto}
+  - {name: rr, type: coincidences, channels: [tagger.ch2, tagger.ch4], window: 200 ps, center: auto}

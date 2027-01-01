@@ -256,6 +256,15 @@ class SPDCCrystalParams(Params):
         ),
     )
     integration_degree: int = 100
+    coherent_pumping: bool = Field(
+        default=True,
+        description=(
+            "crystals pumped by the same laser with identical emission lattices emit "
+            "coherently: their pair amplitudes add with the pump amplitude and phase at each "
+            "crystal (two-crystal or Sagnac sources). False treats this crystal as an "
+            "independent source"
+        ),
+    )
     spdcalc_counts_correction: bool = Field(
         default=False,
         description=(
@@ -535,11 +544,13 @@ class SPDCCrystal(Component):
             )
         return waist
 
-    def _pump_fraction(self, light) -> float:
+    def pump_axis(self) -> int:
         p = self.params
         axis = 0 if p.extraordinary_axis == "H" else 1
-        letter = p.pm_type.split("_")[1]
-        idx = axis if letter == "e" else 1 - axis
+        return axis if p.pm_type.split("_")[1] == "e" else 1 - axis
+
+    def _pump_fraction(self, light) -> float:
+        idx = self.pump_axis()
         w = light.coherency.sum(axis=0)
         total = float(np.real(w[0, 0] + w[1, 1]))
         return float(np.real(w[idx, idx])) / total if total > 0.0 else 0.0
@@ -596,11 +607,13 @@ class SPDCCrystal(Component):
         idx_pump, idx_s, idx_i = (pol_of[ch] for ch in (letters[1], letters[2][0], letters[2][1]))
         w = light.coherency.sum(axis=0)
         fraction = float(np.real(w[idx_pump, idx_pump]) / np.real(w[0, 0] + w[1, 1]))
-        if fraction < 0.99:
+        if fraction < 0.95:
             ctx.warn(
                 "pump_polarization",
                 f"only {100 * fraction:.1f}% of the pump power is polarized along the "
-                f"{'e' if letters[1] == 'e' else 'o'} axis required by {p.pm_type}",
+                f"{'e' if letters[1] == 'e' else 'o'} axis required by {p.pm_type} "
+                f"({'H' if idx_pump == 0 else 'V'} here); the pair rate scales with that fraction. "
+                "Check the pump polarization angle, wave plates and polarization extinction ratio",
             )
         power_mw = light.power * fraction * 1e3
         if power_mw <= 0.0:
@@ -721,7 +734,8 @@ class SPDCCrystal(Component):
             half_sum = int(math.ceil(1.5 * pump_fwhm / dnu))
             n_sum = n_p0 + np.arange(-half_sum, half_sum + 1)
             config = _config(**base)
-            js = spdcalc.SPDC.from_yaml(config).joint_spectrum(integrator)
+            spdc = spdcalc.SPDC.from_yaml(config)
+            js = spdc.joint_spectrum(integrator)
             w_s = _TWO_PI * dnu * n_signal[:, None]
             w_i = _TWO_PI * dnu * n_sum[None, :] - w_s
             jsa = _jsa(js, w_s, w_i)
@@ -734,13 +748,18 @@ class SPDCCrystal(Component):
             cw = dict(base, pump_nm=lattice_nm, bandwidth_nm=ref_nm)
             cw["signal_nm"] = common["signal_nm"]
             config = _config(**cw)
-            js = spdcalc.SPDC.from_yaml(config).joint_spectrum(integrator)
+            spdc = spdcalc.SPDC.from_yaml(config)
+            js = spdc.joint_spectrum(integrator)
             w_s = _TWO_PI * dnu * n_signal[:, None]
             w_i = _TWO_PI * dnu * n_sum[None, :] - w_s
             jsa = _jsa(js, w_s, w_i)
             fwhm_w = _TWO_PI * c * ref_nm * 1e-9 / (lattice_nm * 1e-9) ** 2
             weight = (_TWO_PI * dnu) * (fwhm_w / _FWHM) * math.sqrt(_TWO_PI)
             pulsed_used = False
+        # spdcalc refers each photon to its waist plane, exp(i w z_w / c): refer to the exit face
+        z_s = spdc.signal_waist_position_um * 1e-6
+        z_i = spdc.idler_waist_position_um * 1e-6
+        jsa = jsa * np.exp(-1j * (w_s * z_s + w_i * z_i) / c)
 
         intensity = np.abs(jsa) ** 2
         total = float(intensity.sum())

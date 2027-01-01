@@ -45,6 +45,7 @@ from sequoia.analysis.measured import (
 )
 from sequoia.errors import SequoiaError
 from sequoia.gui.analysis_tabs import style_plot
+from sequoia.gui.fock_common import AdaptiveSplitter, FlowLayout
 from sequoia.gui.jobs import JobRunner
 from sequoia.gui.results import _fill, _make_table, _NumItem, plain
 from sequoia.gui.runguard import RunGuard
@@ -107,6 +108,7 @@ class CompareTab(RunGuard, QWidget):
         self.acq_time.setDecimals(6)
         self.acq_time.setSuffix(" s")
         self.acq_time.setSpecialValueText("none")
+        self.acq_time.setMinimumWidth(140)
         self.acq_time.setToolTip(
             "One acquisition time for every row (when there is no time "
             "column); turns a rate into counts for Poisson weights"
@@ -137,11 +139,9 @@ class CompareTab(RunGuard, QWidget):
         trow.addWidget(self.time_unit, 1)
         mapping.addRow("time column", trow)
         mapping.addRow("acquisition time", self.acq_time)
-        brow = QHBoxLayout()
-        brow.addWidget(self.bg_col, 2)
-        brow.addWidget(self.subtract)
-        brow.addWidget(self.sidebands)
-        mapping.addRow("background", brow)
+        mapping.addRow("background", self.bg_col)
+        mapping.addRow("", self.subtract)
+        mapping.addRow("", self.sidebands)
         self.preview = _make_table([])
         self.mapping_box = QGroupBox("Column mapping")
         mv = QVBoxLayout(self.mapping_box)
@@ -202,18 +202,24 @@ class CompareTab(RunGuard, QWidget):
         right.addWidget(self.resid_plot)
         right.addWidget(self.details)
         right.setSizes([260, 100, 180])
+        right.setChildrenCollapsible(False)
+        self.plot.setMinimumSize(240, 180)
+        self.resid_plot.setMinimumSize(240, 150)
+        self.details.setMinimumHeight(150)
+        self.preview.setMinimumHeight(110)
+        self.params.resizeColumnsToContents()
 
-        split = QSplitter()
+        split = AdaptiveSplitter()
         split.addWidget(left)
         split.addWidget(right)
         split.setSizes([330, 600])
-        bar = QHBoxLayout()
-        bar.setContentsMargins(6, 4, 6, 4)
-        for w in (self.load_button, self.file_label, self.model, self.run_button):
-            bar.addWidget(w)
-        for w in (self.cancel_button, self.export_button, self.progress):
-            bar.addWidget(w)
-        bar.addStretch(1)
+        self.file_label.setWordWrap(True)
+        bar = FlowLayout()
+        for w in (self.load_button, self.model, self.run_button):
+            bar.add(w)
+        for w in (self.cancel_button, self.export_button, self.progress, self.file_label):
+            bar.add(w)
+        self.status.setContentsMargins(6, 0, 6, 0)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(bar)
@@ -246,6 +252,9 @@ class CompareTab(RunGuard, QWidget):
         self.fit_scale.toggled.connect(self.refresh_stale)
         self._mode_changed()
         self._set_mapping_enabled(False)
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     @property
     def sweep_mode(self) -> bool:

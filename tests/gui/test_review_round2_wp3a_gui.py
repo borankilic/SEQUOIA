@@ -209,7 +209,7 @@ def test_sweep_record_and_labels(window, qtbot, tmp_path):
     settle(qtbot, s)
     assert s.record is not None and s.record.engine == "sweep"
     assert "rate-engine simulation" in s.model_card.text()
-    s.metric.setCurrentText("analysis:pairs.true_hz")
+    s.metric_box.setCurrentText("analysis:pairs.true_hz")
     assert "[Hz]" in s.plot.getPlotItem().getAxis("left").labelText
     assert s.export_run(tmp_path / "sweep")
     assert (tmp_path / "sweep" / "data" / "sweep.csv").exists()

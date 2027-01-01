@@ -1,6 +1,6 @@
 type: Mirror
 manufacturer: generic
-model: protected silver mirror, 25.4 mm
+model: Protected silver mirror, 25.4 mm
 params:
   wavefront_error: 0.05
   damage_threshold_cw: 1000.0

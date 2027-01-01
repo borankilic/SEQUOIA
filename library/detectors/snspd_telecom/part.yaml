@@ -1,6 +1,6 @@
 type: SNSPD
 manufacturer: generic
-model: SNSPD, fiber coupled, optimized for 1550 nm
+model: SNSPD, fiber-coupled, optimized for 1550 nm
 params:
   efficiency:
     curve: efficiency.csv

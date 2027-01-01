@@ -5,7 +5,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
@@ -16,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from sequoia.engines.gaussian import gaussian_window_groups
 from sequoia.gui.analysis_tabs import style_plot
+from sequoia.gui.fock_common import AdaptiveSplitter, FlowLayout
 from sequoia.gui.jobs import JobRunner
 from sequoia.gui.results import _fill, _make_table, _NumItem, car_text, eng, plain
 from sequoia.gui.runguard import RunGuard, RunRecords
@@ -104,8 +104,9 @@ class GaussianTab(RunGuard, RunRecords, QWidget):
         self.g2_curve = self.g2_plot.plot(
             pen=pg.mkPen("#d62728", width=2), symbol="s", symbolSize=5, name="heralded g2(0)"
         )
-        bar = QHBoxLayout()
-        bar.setContentsMargins(6, 4, 6, 4)
+        self.status.setWordWrap(True)
+        self.groups_label.setWordWrap(True)
+        bar = FlowLayout()
         for w in (
             self.scale,
             self.sweep,
@@ -113,22 +114,29 @@ class GaussianTab(RunGuard, RunRecords, QWidget):
             self.cancel_button,
             *self.run_buttons(),
             self.progress,
+            self.status,
         ):
-            bar.addWidget(w)
-        bar.addWidget(self.status, 1)
-        source_bar = QHBoxLayout()
-        source_bar.setContentsMargins(6, 0, 6, 0)
-        source_bar.addWidget(self.list_button)
-        source_bar.addWidget(self.groups_label, 1)
-        source_bar.addWidget(self.group_box)
+            bar.add(w)
+        source_bar = FlowLayout(margins=(6, 0, 6, 0))
+        source_bar.add(self.list_button)
+        source_bar.add(self.groups_label)
+        source_bar.add(self.group_box)
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
         ll.addWidget(self.factor_table)
         ll.addWidget(self.scope_label)
         ll.addWidget(self.table, 1)
-        split = QSplitter()
+        self.factor_table.setMinimumHeight(90)
+        self.table.setMinimumHeight(120)
+        for table in (self.factor_table, self.table):
+            table.setMinimumWidth(260)
+            table.resizeColumnsToContents()
+        for plot in (self.plot, self.g2_plot):
+            plot.setMinimumSize(240, 180)
+        split = AdaptiveSplitter()
         plots = QSplitter(Qt.Orientation.Vertical)
+        plots.setChildrenCollapsible(False)
         plots.addWidget(self.plot)
         plots.addWidget(self.g2_plot)
         split.addWidget(left)
@@ -149,6 +157,9 @@ class GaussianTab(RunGuard, RunRecords, QWidget):
         self.runner.cancelled.connect(lambda: self._end("cancelled"))
         self.scale.valueChanged.connect(self.refresh_stale)
         self.sweep.toggled.connect(self.refresh_stale)
+
+    def heightForWidth(self, width: int) -> int:
+        return self.layout().totalMinimumHeightForWidth(width)
 
     def config_key(self):
         return (

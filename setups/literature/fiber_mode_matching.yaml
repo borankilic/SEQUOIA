@@ -1,0 +1,21 @@
+name: Fiber coupling and Gaussian mode matching
+description: >-
+  Literature check of the Gaussian-beam mode-overlap formula for single-mode fiber coupling (H.
+  Kogelnik, Bell Syst. Tech. J. 44, 455 (1965); W. B. Joyce and B. C. DeLoach, Appl. Opt. 23, 4187
+  (1984)). A collimated 780 nm beam (waist w₀ = 0.5 mm) is focused by an aspheric fiber coupler of
+  focal length f onto a 780 nm SMF (MFD 5 µm); a fiber collimator sends the light to a photodiode.
+  Expected: η = 4 / [(w₁/w₂ + w₂/w₁)² + (λz / (π w₁ w₂))²] with w₁ the focused spot and w₂ = MFD/2,
+  maximal (close to 1) at f = π w₀ w₂ / λ = 5.0 mm; a lateral offset d multiplies it by exp(−2d² /
+  (w₁² + w₂²)). The coupler is ideal (no wavefront error, unit transmission) so that only mode
+  matching is tested.
+instances:
+  - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
+  - {id: launch, part: fiber/coupler_f11mm, position: [6, 0], overrides: {focal_length: 5 mm, transmission: 1, wavefront_error: 0}}
+  - {id: recv, part: fiber/collimator_f11mm, position: [12, 0]}
+  - {id: pd, part: detectors/photodiode_generic, position: [18, 0]}
+links:
+  - {id: s1, kind: free_space, from: laser.out, to: launch.in, length: 100 mm}
+  - {id: f1, kind: fiber, from: launch.out, to: recv.in, fiber: fiber/smf_780, length: 1 m}
+  - {id: s2, kind: free_space, from: recv.out, to: pd.in, length: 50 mm}
+probes:
+  - {id: fiber_power, part: probes/power_meter, link: f1}

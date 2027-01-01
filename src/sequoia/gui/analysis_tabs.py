@@ -675,7 +675,7 @@ class PolarizationTab(LinkTab):
             self.joint_metrics.setText("")
             self.cond_note.setText("")
             self.joint_info.setText(
-                "no two-photon state: the rate engine builds one for every two links that "
+                "no two-photon state: the simulation builds one for every two links that "
                 "carry the two photons of a pair (not in series) once a pair source is present"
                 if self.outcome is not None
                 else ""
@@ -697,7 +697,7 @@ class PolarizationTab(LinkTab):
         self.joint_info.setText(
             f"source '{state['source']}': photon a = {state['photon_a']}, photon b = "
             f"{state['photon_b']}; {eng(state['rate_hz'], 'Hz')} pairs with one photon on each "
-            f"link (rate engine, mean rates){'; also ' + others if others else ''}. Basis "
+            f"link (mean rates){'; also ' + others if others else ''}. Basis "
             f"{state['basis']}. Frame: {state['frame']}."
         )
         fid = "  ".join(f"{BELL_NAMES[k]} {v:.4f}" for k, v in state["bell_fidelity"].items())
@@ -852,6 +852,10 @@ class SpectraTab(LinkTab):
         self.note.setText(f"{len(wl)} samples, total {eng(light.power, 'W')}")
 
 
+NO_HISTOGRAM = "Nothing to plot yet — this setup has no g² or histogram analysis."
+NO_HISTOGRAM_RUN = "No results yet — run the simulation to see histograms."
+
+
 class HistogramTab(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -867,16 +871,31 @@ class HistogramTab(QWidget):
             fillLevel=0,
             brush=(31, 119, 180, 80),
         )
+        self.content = QWidget()
         top = QHBoxLayout()
         top.setContentsMargins(6, 4, 6, 0)
         top.addWidget(QLabel("Analysis"))
         top.addWidget(self.combo)
         top.addWidget(self.note, 1)
+        inner = QVBoxLayout(self.content)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addLayout(top)
+        inner.addWidget(self.plot, 1)
+        self.empty = QLabel(NO_HISTOGRAM)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.empty.setWordWrap(True)
+        self.empty.setStyleSheet("color: palette(placeholder-text); padding: 16px 12px;")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(top)
-        layout.addWidget(self.plot, 1)
+        layout.addWidget(self.content, 1)
+        layout.addWidget(self.empty, 1)
         self.combo.currentIndexChanged.connect(lambda _i: self.redraw())
+        self._show_empty(True)
+
+    def _show_empty(self, empty: bool) -> None:
+        self.content.setVisible(not empty)
+        self.empty.setVisible(empty)
+        self.empty.setText(NO_HISTOGRAM if self.outcome is not None else NO_HISTOGRAM_RUN)
 
     def set_outcome(self, outcome: SimulationOutcome | None) -> None:
         self.outcome = outcome
@@ -894,13 +913,14 @@ class HistogramTab(QWidget):
         if previous in names:
             self.combo.setCurrentText(previous)
         self.combo.blockSignals(False)
+        self._show_empty(not names)
         self.redraw()
 
     def redraw(self) -> None:
         name = self.combo.currentText()
         if self.outcome is None or self.outcome.rates is None or not name:
             self.curve.setData([0, 1], [0])
-            self.note.setText("add a 'g2' or 'histogram' analysis to see one")
+            self.note.setText("add a g² correlation or histogram analysis to see one")
             return
         a = self.outcome.rates.analyses[name]
         tau = np.asarray(a["tau_s"], dtype=float) * 1e9
@@ -924,8 +944,8 @@ class BudgetTab(LinkTab):
         self.light.currentIndexChanged.connect(lambda _i: self._safe_redraw())
         self.steps = _make_table(["Element", "Kind", "In", "Out", "Transmission"])
         self.ideal = _make_table(["Part", "Type", "Metric if ideal", "Gain", "Gain / baseline"])
-        self.metric = QComboBox()
-        self.metric.setMinimumWidth(220)
+        self.metric_box = QComboBox()
+        self.metric_box.setMinimumWidth(220)
         self.compute = QPushButton("Ideal-parts budget")
         self.cancel = QPushButton("Cancel")
         self.cancel.setEnabled(False)
@@ -936,7 +956,7 @@ class BudgetTab(LinkTab):
         bar = QHBoxLayout()
         bar.setContentsMargins(6, 0, 6, 0)
         bar.addWidget(QLabel("Metric"))
-        bar.addWidget(self.metric)
+        bar.addWidget(self.metric_box)
         bar.addWidget(self.compute)
         bar.addWidget(self.cancel)
         bar.addWidget(self.progress)
@@ -963,17 +983,17 @@ class BudgetTab(LinkTab):
         self.last_budget = None
 
     def set_outcome(self, outcome) -> None:
-        previous = self.metric.currentText()
+        previous = self.metric_box.currentText()
         names = sorted(metrics_of(outcome)) if outcome is not None and outcome.classical else []
-        self.metric.clear()
-        self.metric.addItems(names)
+        self.metric_box.clear()
+        self.metric_box.addItems(names)
         if previous in names:
-            self.metric.setCurrentText(previous)
+            self.metric_box.setCurrentText(previous)
         else:
             for preferred in ("true_hz", "photocurrent_A", "coupling_efficiency", "power_W"):
                 match = next((n for n in names if n.endswith("." + preferred)), None)
                 if match:
-                    self.metric.setCurrentText(match)
+                    self.metric_box.setCurrentText(match)
                     break
         super().set_outcome(outcome)
 
@@ -1018,7 +1038,7 @@ class BudgetTab(LinkTab):
             self.note.setText(f"end-to-end {percent(steps[-1].power_out / first)}")
 
     def run_ideal(self) -> None:
-        metric = self.metric.currentText()
+        metric = self.metric_box.currentText()
         setup, library = self.provider()
         if not metric or setup is None or self.runner.busy:
             return

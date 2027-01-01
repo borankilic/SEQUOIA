@@ -9,22 +9,16 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QTransform,
 )
 
-DEFAULT_ACCENT = QColor("#3b7dd8")
-DEFAULT_COLOR = QColor("#3a3f47")
+from sequoia.gui import theme
 
 
 def _alpha(c: QColor, a: int) -> QColor:
     out = QColor(c)
     out.setAlpha(a)
     return out
-
-
-def _hue_shift(c: QColor, deg: float) -> QColor:
-    h, s, v, a = c.getHsvF()
-    h = 0.0 if h < 0 else h
-    return QColor.fromHsvF((h + deg / 360.0) % 1.0, max(s, 0.55), v, a)
 
 
 class _Ctx:
@@ -37,7 +31,13 @@ class _Ctx:
         self.fiber = fiber
         self.w = px / s
         self.detail = px >= 1.2
-        self.alt = _hue_shift(accent, 150)
+        self.alt = _alpha(accent, 150)
+        self.ports: tuple[float, list[float]] | None = None
+        self.unrotate: tuple[float, float, float, float] | None = None
+
+    def upright(self) -> None:
+        if self.unrotate is not None:
+            self.p.setTransform(QTransform(*self.unrotate, 0, 0), True)
 
     def pen(self, c: QColor | None = None, k: float = 1.0, dash: bool = False) -> QPen:
         pen = QPen(c or self.color, self.w * k)
@@ -251,11 +251,12 @@ def _objective(k: _Ctx):
     k.line(0.8, 0.22, 0.95, 0.22)
 
 
-def _slab(k: _Ctx, half: float, two_tone: bool):
+def _slab(k: _Ctx, half: float, two_tone: bool, down: bool = False):
     t = 0.09
     u = 1 / math.sqrt(2)
-    d = (u, -u)
-    n = (u, u)
+    d = (u, u) if down else (u, -u)
+    n = (u, -u) if down else (u, u)
+    hatch = (0.2, -0.13) if down else (0.13, 0.2)
     cx, cy = 0.0, 0.0
     a = (cx - d[0] * half, cy - d[1] * half)
     b = (cx + d[0] * half, cy + d[1] * half)
@@ -277,49 +278,45 @@ def _slab(k: _Ctx, half: float, two_tone: bool):
             f = i / 7
             px = corners[3][0] + (corners[2][0] - corners[3][0]) * f
             py = corners[3][1] + (corners[2][1] - corners[3][1]) * f
-            k.line(px, py, px + 0.13, py + 0.2, _alpha(k.color, 170), 0.8)
+            k.line(px, py, px + hatch[0], py + hatch[1], _alpha(k.color, 170), 0.8)
 
 
 @_icon("Mirror")
 def _mirror(k: _Ctx):
     k.arrow(-0.95, 0, -0.06, 0, k.accent)
-    k.arrow(0.0, -0.06, 0.0, -0.95, k.accent)
-    _slab(k, 0.72, False)
+    k.arrow(0.0, 0.06, 0.0, 0.95, k.accent)
+    _slab(k, 0.72, False, down=True)
 
 
 @_icon("DichroicMirror")
 def _dichroic(k: _Ctx):
     k.arrow(-0.95, 0, -0.06, 0, k.accent)
-    k.arrow(0.0, -0.06, 0.0, -0.95, k.accent)
+    k.arrow(0.0, 0.06, 0.0, 0.95, k.accent)
     k.arrow(0.1, 0, 0.95, 0, k.alt)
-    _slab(k, 0.72, True)
+    _slab(k, 0.72, True, down=True)
 
 
 @_icon("BeamSplitter")
 def _bs(k: _Ctx):
     h = 0.48
+    k.line(0, -0.95, 0, -h, _alpha(k.accent, 110), 0.8)
     k.beam(-0.95, 0, -h, 0)
     k.beam(h, 0, 0.95, 0)
-    k.beam(0, -h, 0, -0.95)
+    k.beam(0, h, 0, 0.95)
     k.rect(-h, -h, h, h, _alpha(k.color, 28))
-    k.line(-h, h, h, -h, k.accent, 1.4)
+    k.line(-h, -h, h, h, k.color, 1.4)
 
 
 @_icon("PBS")
 def _pbs(k: _Ctx):
     h = 0.42
-    k.beam(-0.95, 0, -h, 0, arrow=False)
+    k.line(0, -0.95, 0, -h, _alpha(k.accent, 110), 0.8)
+    k.beam(-0.95, 0, -h, 0)
+    k.beam(h, 0, 0.95, 0)
+    k.beam(0, h, 0, 0.95)
     k.rect(-h, -h, h, h, _alpha(k.color, 28))
-    k.line(-h, h, h, -h, k.accent, 1.4)
-    k.line(h, 0, 0.62, 0, k.accent)
-    k.line(0, -h, 0, -0.62, k.accent)
-    k.line(0.62, 0, 0.95, 0, k.accent, 0.6)
-    k.line(0, -0.62, 0, -0.95, k.accent, 0.6)
-    k.dot(0, -0.8, 0.07)
-    k.ellipse(0, -0.8, 0.13, 0.13, None, k.color, 0.8)
-    k.line(0.8, -0.14, 0.8, 0.14, k.color)
-    k.head(0.8, -0.14, -math.pi / 2, k.color, 0.1)
-    k.head(0.8, 0.14, math.pi / 2, k.color, 0.1)
+    k.poly([(-h, -h), (h, h), (-h, h)], _alpha(k.color, 70), _alpha(k.color, 0))
+    k.line(-h, -h, h, h, k.color, 1.4)
 
 
 @_icon("FiberBeamSplitter")
@@ -377,6 +374,7 @@ def _paddles(k: _Ctx):
 @_icon("SpectralFilter")
 def _spectral(k: _Ctx):
     k.axis()
+    k.upright()
     k.rect(-0.62, -0.5, 0.62, 0.5, _alpha(k.color, 25), r=0.05)
     path = QPainterPath(QPointF(-0.48, 0.3))
     path.cubicTo(-0.18, 0.3, -0.25, -0.32, 0.0, -0.32)
@@ -437,6 +435,16 @@ def _coupler(k: _Ctx):
     k.line(0.5, 0, 0.95, 0, k.accent, 1.8)
 
 
+@_icon("FiberCollimator")
+def _collimator(k: _Ctx):
+    k.line(-0.95, 0, -0.5, 0, k.accent, 1.8)
+    k.rect(-0.8, -0.16, -0.3, 0.16, _alpha(k.color, 60))
+    k.line(-0.3, -0.07, 0.35, -0.42, k.accent, 0.9)
+    k.line(-0.3, 0.07, 0.35, 0.42, k.accent, 0.9)
+    k.biconvex(0.4, 0.5, 0.12, _alpha(k.accent, 50))
+    k.arrow(0.52, 0, 0.95, 0, k.accent, 0.9, 0.1)
+
+
 @_icon("Photodiode")
 def _photodiode(k: _Ctx):
     k.ellipse(0.1, 0.1, 0.58, 0.58, _alpha(k.color, 25))
@@ -480,9 +488,11 @@ def _snspd(k: _Ctx):
 @_icon("TimeTagger")
 def _tagger(k: _Ctx):
     k.ellipse(0.25, 0, 0.6, 0.6, _alpha(k.color, 25))
-    k.line(-0.45, -0.62, -0.45, 0.62, k.color, 1.1)
-    for y in (-0.5, -0.17, 0.17, 0.5):
-        k.line(-0.95, y, -0.45, y, k.accent, 1.1)
+    left, ys = k.ports if k.ports else (-0.95, [-0.5, -0.17, 0.17, 0.5])
+    top, bottom = min(-0.62, min(ys) - 0.12), max(0.62, max(ys) + 0.12)
+    k.line(-0.45, top, -0.45, bottom, k.color, 1.1)
+    for y in ys:
+        k.line(left, y, -0.45, y, k.accent, 1.1)
     n = 12 if k.detail else 4
     for i in range(n):
         a = 2 * math.pi * i / n
@@ -503,8 +513,9 @@ def _tagger(k: _Ctx):
 @_icon("PowerMeter")
 def _power(k: _Ctx):
     k.arrow(-0.95, 0, -0.72, 0, k.accent, 1.0, 0.1)
-    k.rect(-0.72, -0.6, 0.85, 0.6, _alpha(k.color, 25), r=0.1)
-    cx, cy, r = 0.065, 0.3, 0.55
+    k.upright()
+    k.rect(-0.68, -0.6, 0.68, 0.6, _alpha(k.color, 25), r=0.1)
+    cx, cy, r = 0.0, 0.3, 0.55
     arc = QPainterPath()
     arc.arcMoveTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), 150)
     arc.arcTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), 150, -120)
@@ -561,12 +572,13 @@ def _spectrometer(k: _Ctx):
     n = 5 if k.detail else 3
     for i in range(n):
         f = i / (n - 1)
-        col = _hue_shift(k.accent, -60 + 200 * f)
+        col = _alpha(k.accent, int(90 + 140 * f))
         k.line(0.2, 0.05, 0.95, 0.0 + 0.05 + 0.1 + 0.5 * f - 0.2, col, 1.0)
 
 
 @_icon("_generic")
 def _generic(k: _Ctx):
+    k.upright()
     k.p.setBrush(_alpha(k.color, 25))
     k.p.setPen(k.pen(dash=True))
     path = QPainterPath()
@@ -591,6 +603,8 @@ def paint_icon(
     color: QColor,
     accent: QColor | None = None,
     fiber: bool = False,
+    ports: list[float] | None = None,
+    upright: tuple[float, float, float, float] | None = None,
 ) -> None:
     size = min(rect.width(), rect.height())
     if size <= 0:
@@ -602,7 +616,12 @@ def paint_icon(
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.translate(rect.center())
         painter.scale(s, s)
-        k = _Ctx(painter, QColor(color), QColor(accent or DEFAULT_ACCENT), fiber, px, s)
+        tone = QColor(accent) if accent is not None else _alpha(QColor(color), 160)
+        k = _Ctx(painter, QColor(color), tone, fiber, px, s)
+        k.unrotate = upright
+        if ports:
+            c = rect.center()
+            k.ports = ((rect.left() - c.x()) / s, [(y - c.y()) / s for y in ports])
         _DRAWERS.get(type_name, _generic)(k)
     finally:
         painter.restore()
@@ -613,7 +632,10 @@ def component_pixmap(type_name: str, size: int = 48, *, color: QColor | None = N
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     try:
-        paint_icon(p, type_name, QRectF(0, 0, size, size), color=color or DEFAULT_COLOR)
+        ink = color
+        if ink is None:
+            ink = QColor(theme.current()["text"])
+        paint_icon(p, type_name, QRectF(0, 0, size, size), color=ink)
     finally:
         p.end()
     return pm

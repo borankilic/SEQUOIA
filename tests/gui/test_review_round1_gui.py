@@ -73,8 +73,8 @@ def test_switching_project_clears_every_analysis_tab(window, qtbot):
     new_targets = {c.target for c in r.sweeps.rows[0].candidates}
     assert new_targets and new_targets != old_targets
     assert r.sweeps.rows[0].target.currentText() in new_targets
-    assert r.sweeps.metric.count() == 0 or all(
-        "malus" not in r.sweeps.metric.itemText(i) for i in range(r.sweeps.metric.count())
+    assert r.sweeps.metric_box.count() == 0 or all(
+        "malus" not in r.sweeps.metric_box.itemText(i) for i in range(r.sweeps.metric_box.count())
     )
     r.sweeps.run()
     sweep_done(qtbot, r.sweeps)

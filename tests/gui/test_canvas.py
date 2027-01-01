@@ -74,7 +74,8 @@ def test_port_positions_rotation_flip(doc, scene):
 def test_ports_spacing_for_multiport(doc, scene):
     doc.add_instance("freespace/bs", [0, 0], instance_id="bs")
     ys = [scene.port_scene_position("bs", n).y() for n in ("in_a", "in_b")]
-    assert ys[1] - ys[0] == pytest.approx(scene.component_items["bs"]._h / 3)
+    assert ys[1] - ys[0] == pytest.approx(CELL)
+    assert (ys[0] + ys[1]) / 2 == pytest.approx(0.0)
     assert scene.port_scene_position("bs", "out_t").y() == pytest.approx(ys[0])
 
 
@@ -86,7 +87,7 @@ def test_link_tool_creates_and_rejects(doc, scene):
     item = scene.component_items["laser"]
     assert scene.start_link(item, "out", start)
     scene.update_link_drag(scene.port_scene_position("mirror", "in"))
-    assert messages[-1].startswith("connect")
+    assert "connect" in messages[-1].lower()
     assert scene.component_items["mirror"]._port_states["in"] == "valid"
     link_id = scene.finish_link(scene.port_scene_position("mirror", "in"))
     assert doc.setup.links[0].id == link_id
@@ -364,3 +365,48 @@ def test_pressing_a_port_selects_the_component(doc, scene):
     scene.mousePressEvent(event)
     assert scene.selected_ids() == ["mirror"]
     assert item.isSelected()
+
+
+def test_open_fit_stays_readable_and_shows_source(qtbot):
+    import sequoia.components.builtin  # noqa: F401
+    from sequoia.components.base import PortDirection
+    from sequoia.gui.canvas.items import label_visible
+    from sequoia.gui.canvas.view import READABLE_ZOOM
+    from sequoia.library.store import Library
+
+    root = Path(__file__).resolve().parents[2]
+    path = root / "templates" / "sagnac_two_crystal.yaml"
+    doc = SetupDocument.open(path, Library(root / "library"))
+    scene = CanvasScene(doc)
+    view = CanvasView(scene)
+    qtbot.addWidget(view)
+    view.resize(600, 420)
+    view.show()
+    view.fit_readable()
+    assert view.zoom_level >= READABLE_ZOOM - 1e-9
+    assert label_visible("id", view.zoom_level)
+    shown = view.mapToScene(view.viewport().rect()).boundingRect()
+    sources = [
+        i
+        for i in scene.component_items.values()
+        if all(p.direction != PortDirection.IN for p in i.ports)
+    ]
+    assert sources and all(shown.contains(i.sceneBoundingRect().center()) for i in sources)
+    view.fit_to_content()
+    assert view.zoom_level < READABLE_ZOOM
+    shown = view.mapToScene(view.viewport().rect()).boundingRect()
+    assert shown.contains(scene.itemsBoundingRect())
+    doc.undo_stack.cleanChanged.disconnect()
+
+
+def test_probe_label_elides_when_space_is_short(doc, scene):
+    doc.add_instance("sources/laser", [0, 0], instance_id="laser")
+    doc.add_instance("freespace/mirror", [3.5, 0], instance_id="mirror")
+    link = doc.add_link("free_space", "laser.out", "mirror.in", length="100 mm")
+    probe = doc.add_probe("probes/powermeter", link, probe_id="polarization_state_after_plate")
+    item = scene.probe_items[probe]
+    scene.set_zoom(1.0)
+    rect = item.text_rect()
+    assert rect is not None
+    assert rect.width() < item._candidates()[0].width()
+    assert "polarization" in item.toolTip().lower()

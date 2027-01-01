@@ -1,6 +1,6 @@
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -58,6 +58,7 @@ PAIR_FRAME = (
 )
 GRAM_SPACE: str | None = None
 MAX_SIMILARITY_MEMBERS = 16
+LATTICE_TOLERANCE = 0.01
 __all__ = ["Cancelled", "ResourceLimitError", "RunCache"]
 
 
@@ -118,6 +119,11 @@ class _Source:
     link_h: dict[str, dict[str, np.ndarray]] = field(default_factory=dict)
     link_modes: dict[tuple[str, str], Any] = field(default_factory=dict)
     pair_sigma: np.ndarray | None = None
+    emitters: list[tuple[str, PairEmission]] = field(default_factory=list)
+
+    @property
+    def dim(self) -> int:
+        return 2 * max(len(self.emitters), 1)
 
     @property
     def rate(self) -> float:
@@ -222,6 +228,24 @@ def _series_survival(rate: float, tau_detector: float, tau_tagger: float) -> flo
         k = np.arange(1, n + 1)
         renewals = float(np.sum(gammainc(k, rate * (tau_tagger - k * tau_detector))))
     return survival_detector / (1.0 + renewals)
+
+
+def _joint_survival(
+    rate_a: float, rate_b: float, joint: float, tau_a: float, tau_b: float
+) -> float:
+    # P(both non-paralyzable detectors live) when `joint` of the Poisson arrivals hit both at once:
+    # exact for equal dead times (renewal at the both-live moments); unequal ones use the shorter
+    # dead time in the pair term, exact to first order in joint * tau.
+    s_ab = 1.0 / ((1.0 + rate_a * tau_a) * (1.0 + rate_b * tau_b))
+    tau = min(tau_a, tau_b)
+    if joint <= 0.0 or tau <= 0.0:
+        return s_ab
+    x = min(max((rate_a - rate_b) * tau, -700.0), 700.0)
+    if abs(x) < 1e-9:
+        f = tau / (1.0 + rate_a * tau)
+    else:
+        f = tau / (rate_a * tau + x / math.expm1(x))
+    return min(s_ab / (1.0 - joint * f), 1.0 / (1.0 + max(rate_a * tau_a, rate_b * tau_b)))
 
 
 def _duration(value: Any, what: str) -> float:
@@ -387,6 +411,7 @@ class _Engine:
 
     def emit_sources(self) -> None:
         ctx = Context(issues=[])
+        found = []
         for inst_id in self.net.order:
             self.cancel_point()
             comp = self.net.components[inst_id]
@@ -400,14 +425,163 @@ class _Engine:
             emission, caught = emit_with_cache(self.cache, comp, lights, ctx)
             self.collect_warnings(caught)
             if emission is not None:
-                self.sources.append(self.prepare_source(inst_id, emission))
+                found.append((inst_id, comp, emission))
         self.absorb(ctx)
+        for group in self.coherent_groups(found):
+            if len(group) == 1:
+                self.sources.append(self.prepare_source(group[0][0], group[0][2]))
+            else:
+                self.sources += self.prepare_group(group)
 
-    def prepare_source(self, inst_id: str, emission: PairEmission) -> _Source:
+    def pumping_laser(self, inst_id: str, comp: Component) -> str | None:
+        from sequoia.components.nonlinear import SPDCCrystal
+
+        if not isinstance(comp, SPDCCrystal) or not comp.params.coherent_pumping:
+            return None
+        fock = set(self.fock_sources())
+        for state in self.classical.links.values():
+            if state.dst == f"{inst_id}.in":
+                lasers = {b.source for b in state.end_beams if b.source not in fock}
+                return lasers.pop() if len(lasers) == 1 else None
+        return None
+
+    @staticmethod
+    def lattice_mismatch(a: PairEmission, b: PairEmission) -> str | None:
+        pa, pb = a.source, b.source
+        if pa.repetition_rate != pb.repetition_rate:
+            return "the pump repetition rates differ"
+        if abs(pa.dnu - pb.dnu) * float(np.max(pa.n_sum)) > LATTICE_TOLERANCE * pa.dnu:
+            return f"the lattice spacings differ ({pa.dnu * 1e-6:.6g} vs {pb.dnu * 1e-6:.6g} MHz)"
+        if len(pa.members) != len(pb.members) or (a.signal_port == a.idler_port) != (
+            b.signal_port == b.idler_port
+        ):
+            return "the pair states have a different structure"
+        x, y = np.asarray(pa.n_sum), np.asarray(pb.n_sum)
+        if not np.array_equal(x, y):
+            return f"the pump sum-frequency lattices differ ({len(x)} vs {len(y)} entries)"
+        return None
+
+    def coherent_groups(self, found: list) -> list[list]:
+        groups: list[list] = []
+        by_laser: dict[str, list[list]] = {}
+        for item in found:
+            laser = self.pumping_laser(item[0], item[1])
+            if laser is None:
+                groups.append([item])
+                continue
+            clusters = by_laser.setdefault(laser, [])
+            for cluster in clusters:
+                if self.lattice_mismatch(cluster[0][2], item[2]) is None:
+                    cluster.append(item)
+                    break
+            else:
+                if clusters:
+                    reason = self.lattice_mismatch(clusters[0][0][2], item[2])
+                    self.issue(
+                        "warning",
+                        "coherent_group_incompatible",
+                        f"'{item[0]}'",
+                        f"crystal '{item[0]}' is pumped by the same laser '{laser}' as "
+                        f"'{clusters[0][0][0]}' but its pairs cannot be added coherently: "
+                        f"{reason} (the lattice follows delay_window, dnu and the pump "
+                        "spectrum). The two crystals are treated as independent sources "
+                        "(incoherent sum)",
+                    )
+                clusters.append([item])
+                groups.append(clusters[-1])
+        return groups
+
+    def pump_phases(self, inst_id: str, comp, laser: str, ps) -> np.ndarray:
+        # Complex pump amplitude along the crystal's pump axis at its input, per sum-frequency
+        # entry, with the path phase nu*gpl/c + nu_L*(opl - gpl)/c of every pump path.
+        light = self.classical.sources[laser]
+        i = int(np.argmax(light.spectrum.weights))
+        coherency = np.asarray(light.coherency)
+        w, v = np.linalg.eigh(coherency[i] if coherency.ndim == 3 else coherency)
+        e = v[:, -1] * math.sqrt(max(w[-1], 0.0))
+        nu_l = C_LIGHT / light.spectrum.wavelengths[i]
+        nu = np.asarray(ps.n_sum, dtype=float) * ps.dnu
+        axis = comp.pump_axis()
+        amp = np.zeros(len(nu), dtype=complex)
+        for state in self.classical.links.values():
+            if state.dst != f"{inst_id}.in":
+                continue
+            for b in state.end_beams:
+                if b.source == laser:
+                    phase = (nu - nu_l) * b.gpl + nu_l * b.opl
+                    amp += (b.jones[i] @ e)[axis] * np.exp(2j * np.pi * phase / C_LIGHT)
+        return amp
+
+    def prepare_group(self, group: list) -> list[_Source]:
+        singles = [self.prepare_source(inst_id, emission) for inst_id, _, emission in group]
+        names = ", ".join(f"'{g[0]}'" for g in group)
+        if any(s.exchange for s in singles):
+            self.issue(
+                "warning",
+                "coherent_group_incompatible",
+                names,
+                "crystals pumped by the same laser emit signal and idler into one spatial mode "
+                "with exchange symmetry, which the coherent multi-crystal model does not "
+                "cover; they are treated as independent sources (incoherent sum)",
+            )
+            return singles
+        laser = self.pumping_laser(group[0][0], group[0][1])
+        total = sum(e.source.rate for _, _, e in group)
+        if total <= 0.0:
+            return singles
+        union = np.union1d(*[np.asarray(e.source.n_signal) for _, _, e in group])
+        group = [(inst_id, comp, self.on_lattice(e, union)) for inst_id, comp, e in group]
+        k_count, first = len(group), group[0][2]
+        ps = first.source
+        dim = 2 * k_count
+        base = np.asarray(ps.members)
+        members = np.zeros((len(base), dim, dim, *base.shape[3:]), dtype=complex)
+        for k, (inst_id, comp, emission) in enumerate(group):
+            phase = np.angle(self.pump_phases(inst_id, comp, laser, emission.source))
+            c = math.sqrt(emission.source.rate / total) * np.exp(1j * phase)
+            members[:, 2 * k : 2 * k + 2, 2 * k : 2 * k + 2] = (
+                np.asarray(emission.source.members) * c
+            )
+        f0 = np.asarray(ps.members)
+        for inst_id, _, emission in group[1:]:
+            fk = np.asarray(emission.source.members)
+            similarity = abs(np.vdot(f0, fk))
+            if similarity < 0.99:
+                self.issue(
+                    "warning",
+                    "coherent_group_distinguishable",
+                    f"'{inst_id}'",
+                    f"the joint spectra of '{group[0][0]}' and '{inst_id}' overlap only "
+                    f"{similarity:.3f}; their pairs are partly distinguishable and the "
+                    "two-photon interference between the crystals is reduced accordingly",
+                )
+        emission = PairEmission(replace(ps, rate=total), first.signal_port, first.idler_port)
+        name = "+".join(g[0] for g in group)
+        return [self.prepare_source(name, emission, members, [(g[0], g[2]) for g in group])]
+
+    @staticmethod
+    def on_lattice(emission: PairEmission, n_signal: np.ndarray) -> PairEmission:
+        ps = emission.source
+        members = np.asarray(ps.members)
+        padded = np.zeros((*members.shape[:3], len(n_signal), members.shape[4]), dtype=complex)
+        padded[:, :, :, np.searchsorted(n_signal, ps.n_signal)] = members
+        amplitude = padded if ps.is_ensemble else padded[0]
+        source = replace(ps, n_signal=n_signal, amplitude=amplitude)
+        return PairEmission(source, emission.signal_port, emission.idler_port)
+
+    def prepare_source(
+        self,
+        inst_id: str,
+        emission: PairEmission,
+        members: np.ndarray | None = None,
+        emitters: list[tuple[str, PairEmission]] | None = None,
+    ) -> _Source:
         ps = emission.source
         n_s = np.asarray(ps.n_signal, dtype=np.int64)
         n_sum = np.asarray(ps.n_sum, dtype=np.int64)
-        count = len(ps.members) * len(n_s) * len(n_sum)
+        emitters = emitters or [(inst_id, emission)]
+        dim = 2 * len(emitters)
+        count = len(ps.members) * len(n_s) * len(n_sum) * (dim // 2) ** 2
         check_memory(
             count * (2 * 64 + 120),
             self.max_bytes,
@@ -415,7 +589,7 @@ class _Engine:
             f"points, {len(ps.members)} member(s))",
             "use a coarser frequency lattice (larger dnu or fewer samples) in the pair source",
         )
-        members = np.array(ps.members, dtype=complex)
+        members = np.array(ps.members if members is None else members, dtype=complex)
         n_i_all = n_sum[None, :] - n_s[:, None]
         valid = (n_i_all > 0) & (n_s[:, None] > 0)
         lost = float(np.sum(np.abs(members[..., ~valid]) ** 2))
@@ -429,8 +603,8 @@ class _Engine:
             raise SetupError(f"pair source '{inst_id}': n_signal must be strictly increasing")
         n_i = np.unique(n_i_all[valid])
         idx = np.searchsorted(n_i, np.where(valid, n_i_all, n_i[0]))
-        rho_s = np.zeros((len(n_s), 2, 2), dtype=complex)
-        rho_i = np.zeros((len(n_i), 2, 2), dtype=complex)
+        rho_s = np.zeros((len(n_s), dim, dim), dtype=complex)
+        rho_i = np.zeros((len(n_i), dim, dim), dtype=complex)
         for amp in members:
             if np.any(amp):
                 rs, ri = self.member_rho(amp, idx, len(n_i))
@@ -451,6 +625,7 @@ class _Engine:
             {"signal": rho_s, "idler": rho_i},
             {"signal": n_s, "idler": n_i},
             nu0,
+            emitters=emitters,
         )
         if emission.signal_port == emission.idler_port:
             if len(members) > 1:
@@ -466,9 +641,10 @@ class _Engine:
         rho_s = np.einsum("sijm,tijm->jst", amp, np.conj(amp))
         r_i = np.einsum("sijm,skjm->jmik", amp, np.conj(amp))
         flat = idx.ravel()
-        rho_i = np.zeros((n_idler, 2, 2), dtype=complex)
-        for a in range(2):
-            for b in range(2):
+        dim = amp.shape[0]
+        rho_i = np.zeros((n_idler, dim, dim), dtype=complex)
+        for a in range(dim):
+            for b in range(dim):
                 v = r_i[..., a, b].ravel()
                 rho_i[:, a, b] = np.bincount(flat, weights=v.real, minlength=n_idler)
                 rho_i[:, a, b] += 1j * np.bincount(flat, weights=v.imag, minlength=n_idler)
@@ -530,7 +706,7 @@ class _Engine:
         rho = src.rho[role]
         for link_id, beams in ends.items():
             flux = 0.0
-            coherency = np.zeros(rho.shape, dtype=complex)
+            coherency = np.zeros((len(rho), 2, 2), dtype=complex)
             for beam in beams:
                 j = beam.jones
                 if len(j) != len(rho):
@@ -563,14 +739,14 @@ class _Engine:
             beams = [b for b in beams if len(b.jones) == len(nu)]
             if not beams:
                 continue
-            t = np.zeros((len(nu), 2, 2), dtype=complex)
+            t = np.zeros((len(nu), 2, src.dim), dtype=complex)
             for b in beams:
                 phase = np.exp(2j * np.pi * ((nu - nu0) * b.gpl + nu0 * b.opl) / C_LIGHT)
                 t += b.jones * phase[:, None, None]
             entry = src.link_h.setdefault(link_id, {})
             entry[role] = t
             for r in ROLES:
-                entry.setdefault(r, np.zeros((len(src.grid[r]), 2, 2), dtype=complex))
+                entry.setdefault(r, np.zeros((len(src.grid[r]), 2, src.dim), dtype=complex))
             strengths = [float(np.max(np.abs(b.jones) ** 2)) for b in beams]
             src.link_modes[(link_id, role)] = beams[int(np.argmax(strengths))].mode
 
@@ -581,40 +757,55 @@ class _Engine:
             arrivals: dict[str, dict[tuple[str, str], list[Beam]]] = {}
             for role in ROLES:
                 grid = src.grid[role]
-                port = src.emission.signal_port if role == "signal" else src.emission.idler_port
-                mode = ps.signal_mode if role == "signal" else ps.idler_mode
                 wavelengths = C_LIGHT / (grid * ps.dnu)
                 n = len(grid)
-                seed = Beam(
-                    f"{src.inst}:{role}",
-                    wavelengths,
-                    np.broadcast_to(np.eye(2, dtype=complex), (n, 2, 2)).copy(),
-                    0.0,
-                    0.0,
-                    mode,
-                    0.0,
-                    (src.inst,),
-                )
-
-                def emit(inst_id, comp, ctx, seed=seed, port=port, owner=src.inst):
-                    return [(port, seed)] if inst_id == owner else []
-
-                ctx = Context(issues=[])
+                arrived: dict[tuple[str, str], list[Beam]] = {}
+                ends: dict[str, list[Beam]] = {}
                 states = {
                     link.id: LinkState(link.id, link.kind, link.src, link.dst, None)
                     for link in self.net.setup.links
                 }
-                with record_warnings() as caught:
-                    arrived, ends = propagate_network(
-                        self.net,
-                        ctx,
-                        emit,
-                        states=states,
-                        coupling_note=f"{role} photon ",
-                        should_cancel=self.should_cancel,
+                for k, (owner, emission) in enumerate(src.emitters):
+                    port = emission.signal_port if role == "signal" else emission.idler_port
+                    own = emission.source
+                    mode = own.signal_mode if role == "signal" else own.idler_mode
+                    seed = Beam(
+                        f"{owner}:{role}",
+                        wavelengths,
+                        np.broadcast_to(np.eye(2, dtype=complex), (n, 2, 2)).copy(),
+                        0.0,
+                        0.0,
+                        mode,
+                        0.0,
+                        (owner,),
                     )
-                self.absorb(ctx)
-                self.collect_warnings(caught)
+
+                    def emit(inst_id, comp, ctx, seed=seed, port=port, owner=owner):
+                        return [(port, seed)] if inst_id == owner else []
+
+                    ctx = Context(issues=[])
+                    own_states = {
+                        link.id: LinkState(link.id, link.kind, link.src, link.dst, None)
+                        for link in self.net.setup.links
+                    }
+                    with record_warnings() as caught:
+                        got, got_ends = propagate_network(
+                            self.net,
+                            ctx,
+                            emit,
+                            states=own_states,
+                            coupling_note=f"{role} photon ",
+                            should_cancel=self.should_cancel,
+                        )
+                    self.absorb(ctx)
+                    self.collect_warnings(caught)
+                    for key, beams in got.items():
+                        arrived.setdefault(key, []).extend(self.embed(beams, k, src.dim))
+                    for link_id, beams in got_ends.items():
+                        ends.setdefault(link_id, []).extend(self.embed(beams, k, src.dim))
+                    for link_id, state in own_states.items():
+                        if state.info and not states[link_id].info:
+                            states[link_id].info = state.info
                 arrivals[role] = arrived
                 self.record_link_photons(src, role, ends, states)
                 self.record_link_transfer(src, role, ends)
@@ -626,7 +817,7 @@ class _Engine:
                     grid = src.grid[role]
                     nu = grid * ps.dnu
                     beams = [b for p in det.ports for b in arrivals[role].get((det_id, p), [])]
-                    t = np.zeros((len(grid), 2, 2), dtype=complex)
+                    t = np.zeros((len(grid), 2, src.dim), dtype=complex)
                     nu0 = src.nu0[role]
                     strengths = []
                     for b in beams:
@@ -662,6 +853,18 @@ class _Engine:
                     role: src.rate * _quadratic_trace(src.h[det_id][role], src.rho[role])
                     for role in ROLES
                 }
+
+    @staticmethod
+    def embed(beams: list[Beam], k: int, dim: int) -> list[Beam]:
+        # Photons of emitter k of a coherent group act on columns 2k, 2k+1 of the transfer.
+        if dim == 2:
+            return beams
+        out = []
+        for b in beams:
+            jones = np.zeros((*b.jones.shape[:-1], dim), dtype=complex)
+            jones[..., 2 * k : 2 * k + 2] = b.jones
+            out.append(replace(b, jones=jones))
+        return out
 
     def validate_efficiency(self, det_id: str, eff: np.ndarray) -> None:
         if not np.all(np.isfinite(eff)):
@@ -1160,6 +1363,18 @@ class _Engine:
     def survival(self, chan: _Channel) -> float:
         return self.det_data[chan.detector]["survival"]
 
+    def pair_survival(self, a: _Channel, b: _Channel, joint: float) -> float:
+        if a.detector == b.detector:
+            return self.survival(a)
+        da, db = self.det_data[a.detector], self.det_data[b.detector]
+        return _joint_survival(
+            da["incident_hz"],
+            db["incident_hz"],
+            joint,
+            da["dead_time_effective_s"],
+            db["dead_time_effective_s"],
+        )
+
     def delay_offset(self, a: _Channel, b: _Channel) -> float:
         return a.delay - b.delay
 
@@ -1231,6 +1446,7 @@ class _Engine:
         peak = self.unwrapped_peak(terms)
         center_opt = peak if isinstance(center, str) else center - offset
         s_a, s_b = self.survival(a), self.survival(b)
+        s_ab = self.pair_survival(a, b, data["rate_all"])
         fractions = {}
         in_window = 0.0
         for t in terms:
@@ -1262,9 +1478,9 @@ class _Engine:
                 continue
             count = self.same_pulse_count(src, a, b, window, center_opt, period)
             acc += pa * pb * (period * count - window)
-        true = in_window * s_a * s_b
+        true = in_window * s_ab
         return {
-            "rate_all": rate_all * s_a * s_b,
+            "rate_all": rate_all * s_ab,
             "true": true,
             "accidental": acc,
             "fraction": fraction,
@@ -1528,7 +1744,7 @@ class _Engine:
         edges = center_meas + (np.arange(bins + 1) - bins / 2.0) * bin_w
         s_a, s_b = self.survival(a), self.survival(b)
         shift = offset
-        true = self.bin_masses(pair_terms, s_a * s_b, edges, shift)
+        true = self.bin_masses(pair_terms, self.pair_survival(a, b, data["rate_all"]), edges, shift)
         excess = self.bin_masses(thermal, s_a * s_b, edges, shift)
         da, db = self.det_data[a.detector], self.det_data[b.detector]
         floor = da["singles_hz"] * db["singles_hz"] * bin_w * np.ones(bins)
@@ -1771,7 +1987,7 @@ class _Engine:
         partner = "idler" if role == "signal" else "signal"
         h_h = src.h[herald.detector][partner] if herald is not None else None
         n_r, n_p = len(src.grid[role]), len(src.grid[partner])
-        rows, cols = 2 * n_r, 2 * n_p
+        rows, cols = src.dim * n_r, src.dim * n_p
         affordable = k_count <= MAX_SIMILARITY_MEMBERS
         keep = affordable and k_count > 1
         space = GRAM_SPACE or ("col" if cols < rows and affordable else "row")
@@ -1831,24 +2047,25 @@ class _Engine:
     def block_product(left: np.ndarray, big: np.ndarray, right: np.ndarray) -> np.ndarray:
         # left_f big_{f,g} right_g^+ for per-frequency 2x2 blocks; big has index (f, pol)
         n = left.shape[0]
-        g4 = big.reshape(n, 2, right.shape[0], 2)
+        g4 = big.reshape(n, left.shape[2], right.shape[0], right.shape[2])
         mid = np.einsum("fps,fsgt->fpgt", left, g4)
         return np.einsum("fpgt,gqt->fpgq", mid, np.conj(right)).reshape(2 * n, -1)
 
     def member_arm_space(self, x, rows, cols, h_a, h_b, m_ops, k, out, total, stored, keep):
-        n = rows // 2
+        d = h_a.shape[2]
+        n = rows // d
         g = x @ x.conj().T
-        g_diag = np.einsum("fsft->fst", g.reshape(n, 2, n, 2))
+        g_diag = np.einsum("fsft->fst", g.reshape(n, d, n, d))
         out["tr_a"][k] = float(np.einsum("fps,fst,fpt->", h_a, g_diag, np.conj(h_a)).real)
         out["tr_b"][k] = float(np.einsum("fps,fst,fpt->", h_b, g_diag, np.conj(h_b)).real)
         cross = self.block_product(h_a, g, h_b)
         out["thermal"][k] = float(np.sum(np.abs(cross) ** 2))
         if m_ops is not None:
-            x_m = np.einsum("rkf,fkq->rqf", x.reshape(rows, 2, cols // 2), m_ops).reshape(
+            x_m = np.einsum("rkf,fkq->rqf", x.reshape(rows, d, cols // d), m_ops).reshape(
                 rows, cols
             )
             gh = x_m @ x.conj().T
-            gh_diag = np.einsum("fsft->fst", gh.reshape(n, 2, n, 2))
+            gh_diag = np.einsum("fsft->fst", gh.reshape(n, d, n, d))
             out["h_a"][k] = float(np.einsum("fps,fst,fpt->", h_a, gh_diag, np.conj(h_a)).real)
             out["h_b"][k] = float(np.einsum("fps,fst,fpt->", h_b, gh_diag, np.conj(h_b)).real)
             cba = self.block_product(h_b, gh, h_a)
@@ -1860,8 +2077,9 @@ class _Engine:
             stored[label].append(nk if keep else None)
 
     def member_partner_space(self, x, rows, cols, n_p, e_a, e_b, m_ops, k, out, stored, keep):
-        n = rows // 2
-        x3 = x.reshape(n, 2, cols)
+        d = e_a.shape[2]
+        n = rows // d
+        x3 = x.reshape(n, d, cols)
         xh = x.conj().T
         xa = np.einsum("fps,fsc->fpc", e_a, x3).reshape(rows, cols)
         xb = np.einsum("fps,fsc->fpc", e_b, x3).reshape(rows, cols)
@@ -1870,11 +2088,11 @@ class _Engine:
         out["tr_b"][k] = float(np.real(np.trace(gb)))
         out["thermal"][k] = float(np.real(np.sum(ga * gb.T)))
         if m_ops is not None:
-            ga_d = np.einsum("kfqf->fkq", ga.reshape(2, n_p, 2, n_p))
-            gb_d = np.einsum("kfqf->fkq", gb.reshape(2, n_p, 2, n_p))
+            ga_d = np.einsum("kfqf->fkq", ga.reshape(d, n_p, d, n_p))
+            gb_d = np.einsum("kfqf->fkq", gb.reshape(d, n_p, d, n_p))
             out["h_a"][k] = float(np.real(np.einsum("fkq,fqk->", ga_d, m_ops)))
             out["h_b"][k] = float(np.real(np.einsum("fkq,fqk->", gb_d, m_ops)))
-            blocks = np.einsum("qfc,ckf->fqk", ga.reshape(2, n_p, cols), gb.reshape(cols, 2, n_p))
+            blocks = np.einsum("qfc,ckf->fqk", ga.reshape(d, n_p, cols), gb.reshape(cols, d, n_p))
             out["cycle"][k] = float(np.real(np.einsum("fqk,fkq->", blocks, m_ops)))
         stored["a"].append(
             (xh if keep else None, xa if keep else None, float(np.sum(np.abs(ga) ** 2)))
@@ -1915,14 +2133,15 @@ class _Engine:
         idx = src.idx
         ns = amp.shape[2]
         ni = len(src.n_i)
+        d = amp.shape[0]
         jg = np.broadcast_to(np.arange(ns)[:, None], idx.shape)
         if role == "signal":
-            x = np.zeros((ns, 2, 2 * ni), dtype=complex)
-            for k in range(2):
+            x = np.zeros((ns, d, d * ni), dtype=complex)
+            for k in range(d):
                 np.add.at(x, (jg, slice(None), k * ni + idx), amp[:, k].transpose(1, 2, 0))
             return x
-        x = np.zeros((ni, 2, 2 * ns), dtype=complex)
-        for k in range(2):
+        x = np.zeros((ni, d, d * ns), dtype=complex)
+        for k in range(d):
             np.add.at(x, (idx, slice(None), k * ns + jg), amp[k].transpose(1, 2, 0))
         return x
 
@@ -1951,15 +2170,14 @@ class _Engine:
                 )
         if not both or incoherent <= 0.0:
             return None, incoherent
-        survival = self.survival(a) * self.survival(b)
-        return 1.0 - coherent / incoherent, incoherent * survival
+        return 1.0 - coherent / incoherent, incoherent * self.pair_survival(a, b, incoherent)
 
     def pair_rate(self, a: _Channel, b: _Channel) -> float:
         total = 0.0
         for src in self.sources:
             blocks = self.amplitude_blocks(src, a.detector, b.detector)
             total += src.rate * sum(float(np.sum(np.abs(blk) ** 2)) for blk in blocks)
-        return total * self.survival(a) * self.survival(b)
+        return total * self.pair_survival(a, b, total)
 
     def pair_rho(self, src: _Source, a: str, b: str) -> np.ndarray:
         ha, hb = src.link_h[a], src.link_h[b]
@@ -1975,20 +2193,21 @@ class _Engine:
             return rho
         if not (direct or swapped):
             return rho
+        d2 = src.dim**2
         check_memory(
-            3 * 256.0 * src.idx.size,
+            3 * 16.0 * d2 * d2 * src.idx.size,
             self.max_bytes,
             f"the two-photon polarization states of pair source '{src.inst}'",
             "use a coarser frequency lattice or fewer samples in the pair source",
         )
         if src.pair_sigma is None:
-            f = src.members.reshape(len(src.members), 4, *src.idx.shape)
+            f = src.members.reshape(len(src.members), d2, *src.idx.shape)
             src.pair_sigma = np.einsum("kajm,kbjm->jmab", f, f.conj(), optimize=True)
         if direct:
             k = np.einsum("jps,jmqi->jmpqsi", ha["signal"], hb["idler"][src.idx])
         else:
             k = np.einsum("jmpi,jqs->jmpqsi", ha["idler"][src.idx], hb["signal"])
-        k = k.reshape(*src.idx.shape, 4, 4)
+        k = k.reshape(*src.idx.shape, 4, d2)
         rho = (k @ src.pair_sigma @ np.conj(np.swapaxes(k, -1, -2))).sum(axis=(0, 1))
         return src.scale**2 * rho
 
@@ -2144,15 +2363,12 @@ def simulate_rates(
         }
         for s in engine.sources
     }
-    if not engine.sources and engine.detectors:
+    if not engine.sources and engine.detectors and not engine.fock_sources():
         engine.issue(
             "warning",
             "no_pair_source",
             "setup",
-            "no component emitted photon pairs; only the mean flux of the Fock-state sources, "
-            "classical leakage and dark counts are reported"
-            if engine.fock_sources()
-            else "no component emitted photon pairs; only classical leakage and dark counts are "
+            "no component emitted photon pairs; only classical leakage and dark counts are "
             "reported",
         )
     links = {}

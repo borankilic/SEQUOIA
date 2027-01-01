@@ -340,10 +340,11 @@ def build_experiment_from_setup(
         "per species (no spectrum), perfect spatial-mode overlap where paths recombine, no "
         "timing, jitter or dead time"
     )
-    notes.append(
-        "pair-number statistics: thermal with K equal-weight Schmidt modes; photons of one "
-        "Schmidt mode bunch, pairs in different modes are mutually distinguishable"
-    )
+    if any(d.kind == "pair" for d in plan.descriptions):
+        notes.append(
+            "pair-number statistics: thermal with K equal-weight Schmidt modes; photons of one "
+            "Schmidt mode bunch, pairs in different modes are mutually distinguishable"
+        )
     if plan.omitted > TAIL:
         notes.append(
             f"omitted input weight (pair numbers beyond the truncation): {plan.omitted:.3g}"

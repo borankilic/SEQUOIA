@@ -43,6 +43,8 @@ DEFAULT_FIBER_LENGTH = "1 m"
 DEFAULT_CABLE_DELAY = "0 ns"
 
 
+_FIBER_KINDS: dict[tuple, str | None] = {}
+
 class _SetupCommand(QUndoCommand):
     def __init__(self, document, text, before, after, merge_key=None):
         super().__init__(text)
@@ -658,10 +660,17 @@ class SetupDocument(QObject):
 
     def _fiber_kind(self, ref: str) -> str | None:
         try:
-            params = self.library.load_part(ref).params
-        except SequoiaError:
+            stat = (self.library.part_dir(ref) / "part.yaml").stat()
+        except (OSError, SequoiaError):
             return None
-        return getattr(params, "kind", None)
+        key = (str(self.library.root), ref, stat.st_mtime_ns, stat.st_size)
+        if key not in _FIBER_KINDS:
+            try:
+                params = self.library.load_part(ref).params
+            except SequoiaError:
+                return None
+            _FIBER_KINDS[key] = getattr(params, "kind", None)
+        return _FIBER_KINDS[key]
 
     def fiber_parts_by_kind(self) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {"smf": [], "pm": [], "mmf": []}

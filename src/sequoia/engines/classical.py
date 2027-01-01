@@ -166,11 +166,11 @@ def _drop_negligible_multimode(
 ) -> list[Issue]:
     kept = []
     for issue in issues:
-        if issue.code == "fiber_multimode" and total_power > 0:
+        if issue.code == "fiber_multimode":
             match = re.search(r"link '([^']+)'", issue.subject + " " + issue.message)
             state = states.get(match.group(1)) if match else None
             if state is not None and state.start is not None:
-                if state.start.power < fraction * total_power:
+                if state.start.power <= 0 or state.start.power < fraction * total_power:
                     continue
         kept.append(issue)
     return kept
@@ -187,10 +187,10 @@ def simulate(
 ) -> SimulationResult:
     """Classical (power, polarization, Gaussian mode) propagation of every source.
 
-    ``fiber_multimode`` diagnostics are dropped for links whose incident power is below
-    ``negligible_power_fraction`` of the total source power, and components skip such warnings
-    for beams below the absolute ``min_power_for_warnings`` (W). ``should_cancel`` is polled
-    between stages and raises ``Cancelled``; ``cache`` reuses parsed parts across runs.
+    ``fiber_multimode`` diagnostics are dropped for links that carry no power or whose incident
+    power is below ``negligible_power_fraction`` of the total source power, and components skip
+    such warnings for beams below the absolute ``min_power_for_warnings`` (W). ``should_cancel``
+    is polled between stages and raises ``Cancelled``; ``cache`` reuses parsed parts across runs.
     """
     library = run_library(library, cache)
     check_cancel(should_cancel)

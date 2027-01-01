@@ -1,4 +1,4 @@
-name: SPDC pair source, coincidence and CAR
+name: SPDC pair source with coincidences and CAR
 description: >
   405 nm CW pump focused into a 10 mm type-II PPKTP crystal. After the pump-blocking long-pass and
   an 810 nm band-pass a PBS splits the H signal and V idler into two single-mode fibers and two
@@ -13,10 +13,10 @@ instances:
   - {id: bp, part: filters/bp_810_10nm, position: [26, 0]}
   - {id: pbs, part: polarization/pbs_cube_810, position: [30, 0]}
   - {id: cpl_s, part: fiber/coupler_f11mm_810, position: [35, 0]}
-  - {id: cpl_i, part: fiber/coupler_f11mm_810, position: [30, 5], rotation: 90}
+  - {id: cpl_i, part: fiber/coupler_f11mm_810, position: [30, 5], rotation: 270}
   - {id: spad_s, part: detectors/spad_si_generic, position: [41, 0]}
   - {id: spad_i, part: detectors/spad_si_generic, position: [36, 7]}
-  - {id: tagger, part: electronics/tagger_generic_4ch, position: [47, 3]}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [47, 1.5]}
 links:
   - {id: s_pump, kind: free_space, from: pump.out, to: pump_lens.in, length: 100 mm}
   - {id: s_focus, kind: free_space, from: pump_lens.out, to: crystal.in, length: 195 mm}

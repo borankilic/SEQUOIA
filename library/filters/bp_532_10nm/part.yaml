@@ -1,6 +1,6 @@
 type: SpectralFilter
 manufacturer: generic
-model: 532 nm band-pass, 10 nm FWHM, OD 5 blocking
+model: 532 nm band-pass filter, 10 nm FWHM, OD 5 blocking
 description: Typical-class thin-film band-pass; shifts to shorter wavelengths with angle.
 params:
   damage_threshold_cw: 1000.0

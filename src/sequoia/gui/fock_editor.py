@@ -2,13 +2,14 @@ import copy
 import json
 from dataclasses import replace
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
-    QHBoxLayout,
+    QFrame,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -30,7 +31,14 @@ from sequoia.fock.circuit import (
 from sequoia.fock.detectors import IdealPNR, PseudoPNR, Threshold
 from sequoia.fock.engine import Limits
 from sequoia.fock.experiment import DetectorSpec, Experiment
-from sequoia.gui.fock_common import IntDelegate, parse_float, parse_int, parse_ints
+from sequoia.gui.fock_common import (
+    MAX_COLUMN,
+    FlowLayout,
+    IntDelegate,
+    parse_float,
+    parse_int,
+    parse_ints,
+)
 
 ELEMENT_TYPES = ("beam splitter", "phase shifter", "permutation", "loss", "block")
 DETECTOR_CHOICES = ("ideal PNR", "threshold", "pseudo-PNR")
@@ -126,15 +134,16 @@ class CircuitEditor(QWidget):
         self.clear_mixture_button = QPushButton("Use the occupation table instead")
         self.clear_mixture_button.setVisible(False)
 
-        settings = QHBoxLayout()
+        settings = FlowLayout(margins=(0, 0, 0, 0))
         for w in (self.n_modes, self.brightness, self.indist, self.max_photons):
-            settings.addWidget(w)
-        settings.addStretch(1)
-        circuit_buttons = QHBoxLayout()
+            settings.add(w)
+        circuit_buttons = FlowLayout(margins=(0, 0, 0, 0))
         for w in (self.new_type, self.add_button, self.remove_button, self.up_button):
-            circuit_buttons.addWidget(w)
-        circuit_buttons.addWidget(self.down_button)
-        circuit_buttons.addStretch(1)
+            circuit_buttons.add(w)
+        circuit_buttons.add(self.down_button)
+        for table in (self.circuit_table, self.input_table):
+            table.resizeColumnsToContents()
+            table.setMinimumHeight(110)
         circuit_page = QWidget()
         cl = QVBoxLayout(circuit_page)
         cl.setContentsMargins(0, 0, 0, 0)
@@ -150,12 +159,18 @@ class CircuitEditor(QWidget):
         il.addWidget(self.preserved_label)
         self.editor_tabs = QTabWidget()
         self.editor_tabs.addTab(circuit_page, "Circuit")
-        self.editor_tabs.addTab(input_page, "Input and detectors")
+        input_scroll = QScrollArea()
+        input_scroll.setWidgetResizable(True)
+        input_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        input_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        input_scroll.setWidget(input_page)
+        self.editor_tabs.addTab(input_scroll, "Input and detectors")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor_tabs)
 
         self.n_modes.valueChanged.connect(self._resize_modes)
+        self.editor_tabs.currentChanged.connect(lambda _i: self.updateGeometry())
         self.add_button.clicked.connect(self.add_element)
         self.remove_button.clicked.connect(self.remove_element)
         self.up_button.clicked.connect(lambda: self.move_element(-1))
@@ -170,6 +185,17 @@ class CircuitEditor(QWidget):
         self.circuit_table.itemChanged.connect(self._editor_changed)
         self.input_table.itemChanged.connect(self._editor_changed)
         self._resize_modes(2)
+
+    def minimumSizeHint(self) -> QSize:
+        size = super().minimumSizeHint()
+        need = self.layout().totalMinimumHeightForWidth(self.width()) if self.width() > 0 else 0
+        size.setHeight(max(size.height(), need))
+        return size
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if event.oldSize().width() != event.size().width():
+            self.updateGeometry()
 
     def _resize_modes(self, n: int) -> None:
         self._building = True
@@ -189,6 +215,8 @@ class CircuitEditor(QWidget):
         combo.addItems(DETECTOR_CHOICES)
         combo.currentIndexChanged.connect(self._editor_changed)
         self.input_table.setCellWidget(r, 3, combo)
+        if self.input_table.columnWidth(3) < combo.sizeHint().width():
+            self.input_table.setColumnWidth(3, combo.sizeHint().width())
         self.input_table.setItem(r, 4, QTableWidgetItem("1"))
         self.input_table.setItem(r, 5, QTableWidgetItem("4"))
         self.input_table.setItem(r, 6, QTableWidgetItem(""))
@@ -237,6 +265,10 @@ class CircuitEditor(QWidget):
                 if isinstance(e, Block) or c in (0, 4):
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.circuit_table.setItem(r, c, item)
+        self.circuit_table.resizeColumnsToContents()
+        for c in range(self.circuit_table.columnCount() - 1):
+            if self.circuit_table.columnWidth(c) > MAX_COLUMN:
+                self.circuit_table.setColumnWidth(c, MAX_COLUMN)
         self._dirty.clear()
         self._building = False
 
@@ -340,7 +372,7 @@ class CircuitEditor(QWidget):
             "indist": self.indist.value(),
             "shots": self.shots.value(),
             "seed": self.seed.value(),
-            "backend": self.backend.currentText(),
+            "backend": self.backend.currentData(),
             "max_photons": self.max_photons.value(),
         }
         for r in range(self.input_table.rowCount()):
@@ -414,7 +446,7 @@ class CircuitEditor(QWidget):
             detectors,
             base.shots if same("shots") else self.shots.value(),
             base.seed if same("seed") else self.seed.value(),
-            base.backend if same("backend") else self.backend.currentText(),
+            base.backend if same("backend") else self.backend.currentData(),
             copy.deepcopy(base.conditions),
             base.name,
             base.description,
@@ -554,7 +586,7 @@ class CircuitEditor(QWidget):
         self.indist.setValue(exp.indistinguishability)
         self.shots.setValue(exp.shots)
         self.seed.setValue(int(exp.seed) if exp.seed is not None else 0)
-        idx = self.backend.findText(exp.backend)
+        idx = self.backend.findData(exp.backend)
         self.backend.setCurrentIndex(max(idx, 0))
         self.max_photons.setValue(exp.limits.max_photons)
         self._base = copy.deepcopy(exp)

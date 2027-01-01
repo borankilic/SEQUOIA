@@ -1,7 +1,7 @@
 type: OpticalFiber
 manufacturer: generic
 model: 780 nm polarization-maintaining fiber
-description: Generic placeholder PM fiber.
+description: Typical PM fiber, not a vendor part.
 params:
   kind: pm
   mode_field_diameter: {value: 5.0, unit: um, provenance: {source: ideal-default, note: generic value at 780 nm}}

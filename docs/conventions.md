@@ -192,6 +192,13 @@ These are the approximations a user must know. Details and validation numbers ar
   long delay gives zero counts, as in the lab). For
   `SPDCCrystal` the lattice follows `delay_window` (the parts set 40 ns: fiber length differences
   up to about 4 m are safe), limited by `max_samples`.
+- `SPDCCrystal` pair amplitudes are referred to the crystal exit face with the pump timed at the
+  entry face: spdcalc refers each photon's phase to its own collection-waist plane (a factor
+  `exp(i w z_w / c)`), which the component removes. The signal-idler delay is then the group delay
+  from the mean birth point, `(L/2)(n_g,s - n_g,i)/c`. spdcalc's `e`/`o` labels for KTP at theta =
+  90 deg, phi = 0 use n_y and n_z: `Type2_e_eo` is pump y -> signal y + idler z (d24, period 10.04 um
+  at 405 nm), so with `extraordinary_axis: H` the H signal is the y photon and the V idler, z, is the
+  slow one (1.79 ps later for 10 mm).
 - The spatial mode of each photon is a single Gaussian (the collection mode `signal_waist`,
   `idler_waist` at the position spdcalc optimises) propagated through the optics at the photon's
   central wavelength. Fiber coupling is the Gaussian overlap with the fiber mode. The pair rate is
@@ -218,11 +225,41 @@ These are the approximations a user must know. Details and validation numbers ar
   plate at `h` analyses linear polarization at `2h`. R = (H - iV)/sqrt2, L = (H + iV)/sqrt2. This is
   checked against the engine in `tests/test_m3_integration.py`.
 - A PBS transmits H (`out_t`) and reflects V (`out_r`) with the usual `i` phase; `PBS` parts with
-  finite extinction send leakage photons to the wrong arm and the engine counts them.
-- Detector dead time is non-paralyzable and applied to singles and coincidences; afterpulsing adds
+  finite extinction send leakage photons to the wrong arm and the engine counts them. The second
+  input `in_b` is the adjacent face of the cube: its H is transmitted straight through to `out_r`
+  and its V is reflected to `out_t`, with the same `diag(1, 1)` and `i·diag(1, −1)` matrices, so
+  the ideal cube is a unitary 4 x 4 map of (in H, in V, in_b H, in_b V). It recombines the two
+  directions of a Sagnac or the two crystals of an unfolded Sagnac.
+- SPDC crystals pumped by the same laser form one coherent source when they emit on the same
+  frequency lattice (same spacing `dnu` and pump sum-frequency entries; the signal bands are merged,
+  so a temperature difference only shifts F_k on the common lattice). Crystal k adds its own pair
+  amplitude F_k times c_k, the pump amplitude along its pump axis at its input including the pump
+  path phase `nu*gpl/c + nu_L*(opl - gpl)/c`, normalised so that |c_k|² is the crystal's share of
+  the pair rate. Coincidences, pair rates, histograms, two-photon visibility, pair states and CHSH
+  use the coherent sum `sum_k c_k (h_a^k ⊗ h_b^k) F_k`. Singles (and the CW thermal g2 term) are the
+  incoherent sum over crystals: the partner photons of different crystals start in orthogonal
+  spatial modes, so one photon alone carries no which-crystal coherence. Spectral distinguishability
+  (F_1 ≠ F_2, e.g. different temperatures) reduces the interference by the overlap of the joint
+  spectra and is flagged below 0.99 (`coherent_group_distinguishable`); crystals on different
+  lattices (spacing, pulsed pump spectrum, repetition rate) are added incoherently with
+  `coherent_group_incompatible`. The crystal parameter `coherent_pumping: false` opts a crystal out.
+  The group is reported as one source named `crystal_1+crystal_2`. The Gaussian and Monte Carlo
+  engines use the same coherent state; the Fock backend refuses it.
+- Detector dead time is non-paralyzable and applied to singles and coincidences. A pair blanks both
+  detectors together, so true coincidences use the joint survival `s_A s_B / (1 - C F)`, C the
+  incident pair-coincidence rate and `F = (e^{(R_A - R_B) tau} - 1) / (R_A e^{(R_A - R_B) tau} - R_B)`
+  (`tau / (1 + R tau)` for equal rates), exact for equal dead times with Poisson arrivals; for
+  unequal dead times the shorter one enters F (exact to first order in C tau, about 1% high at
+  R tau ~ 1). The two photons are taken as arriving together (delay much shorter than tau); afterpulsing adds
   to the background; jitter is a Gaussian plus optional exponential tail convolved into the
   correlation function. Dark counts and leakage add incoherently.
-- Accidentals for CW sources use `S_A S_B W` with total singles. For pulsed sources the
+- Accidentals for CW sources use `S_A S_B W` with total singles. This is the expected number of
+  (a, b) pairs inside the window, which is what the time-tag analysis and histogram-based taggers
+  count: one a event can pair with several b events, so for `S W` near 1 the accidentals exceed the
+  singles (a 1 s window gives 3e11 /s at 600 kHz singles). Counters that register at most one
+  coincidence per start event see `S_A (1 - e^{-S_B W})` instead (30% less at 1 us and 600 kHz).
+  Windows comparable to the dead time are overestimated, because the dead time empties +-tau
+  around each true coincidence (6% too many total counts at W = 100 ns, tau = 50 ns). For pulsed sources the
   same-pulse term `f p_A p_B` is multiplied by the number of pulse offsets whose arrival-time
   difference falls in the window, computed from the jitter distribution of the difference
   folded onto the repetition period: it is 1 inside one period for sharp timing, reduced by the

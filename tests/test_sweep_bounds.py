@@ -107,7 +107,7 @@ def test_hom_default_sweep_traces_the_dip(library):
     assert plan.target == "link:delay_arm.length" and plan.output == "analysis:hom.true_hz"
     l_c = coherence_length(outcome, "delay_arm")
     assert 0.3e-3 < l_c < 2e-3
-    assert (plan.start, plan.stop) == pytest.approx((100.66 - 3e3 * l_c, 100.66 + 3e3 * l_c))
+    assert (plan.start, plan.stop) == pytest.approx((100.54 - 3e3 * l_c, 100.54 + 3e3 * l_c))
     assert plan.points % 2 == 1
     axis = plan.axis()
     result = run_sweep(
@@ -116,7 +116,7 @@ def test_hom_default_sweep_traces_the_dip(library):
     true = result.column(plan.output)
     assert not result.failures
     step = axis.values[1] - axis.values[0]
-    assert abs(axis.values[np.argmin(true)] - 100.66) <= step / 2
+    assert abs(axis.values[np.argmin(true)] - 100.54) <= step / 2
     distinguishable = result.column("analysis:hom.distinguishable_rate_hz")
     visibility = 1 - true.min() / distinguishable[np.argmin(true)]
     assert visibility == pytest.approx(nominal["analysis:hom.two_photon_visibility"], abs=2e-3)

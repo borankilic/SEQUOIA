@@ -2,17 +2,23 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPainterPathStroker, QPen
-from PySide6.QtWidgets import QApplication, QGraphicsItem
+from PySide6.QtWidgets import QGraphicsItem
 
+from sequoia.gui import theme
 from sequoia.gui.canvas.items import (
     CELL,
     HIDE_ALL_TEXT_BELOW,
-    LINK_COLORS,
-    SEVERITY_COLORS,
     font,
+    font_scale,
     label_visible,
+    mix,
+    severity_color,
 )
 from sequoia.gui.canvas.routing import rounded_path, route_link
+from sequoia.gui.colors import readable_on
+
+WIRE_ALPHA = 0.7
+MIN_WIRE_PIXELS = 1.5
 
 
 def format_scalar(scalar) -> str:
@@ -24,7 +30,7 @@ def format_metres(value: float) -> str:
         return f"{value:.3g} m"
     if value >= 1e-3:
         return f"{value * 1e3:.3g} mm"
-    return f"{value * 1e6:.3g} um"
+    return f"{value * 1e6:.3g} µm"
 
 
 def edit_field(link) -> str:
@@ -63,31 +69,48 @@ class LinkLabel(QGraphicsItem):
             self.text, self.italic = text, italic
             self.update()
 
+    def _name(self) -> str:
+        return "label_italic" if self.italic else "label"
+
     def _font(self):
-        zoom = getattr(self.parentItem().canvas, "zoom", 1.0)
-        return font("label_italic" if self.italic else "label", zoom)
+        return font(self._name())
+
+    def _zoom(self) -> float:
+        return getattr(self.parentItem().canvas, "zoom", 1.0)
+
+    def shown(self) -> bool:
+        zoom = self._zoom()
+        return zoom >= HIDE_ALL_TEXT_BELOW and label_visible(self._name(), zoom)
 
     def boundingRect(self) -> QRectF:
         fm = QFontMetricsF(self._font())
-        w = fm.horizontalAdvance(self.text) + 10
-        h = fm.height() + 2
+        k = font_scale(self._name(), self._zoom())
+        w = fm.horizontalAdvance(self.text) * k + 10
+        h = fm.height() * k + 2
         return QRectF(-w / 2, -h / 2, w, h)
 
     def paint(self, painter: QPainter, option, widget=None) -> None:
-        zoom = getattr(self.parentItem().canvas, "zoom", 1.0)
-        if zoom < HIDE_ALL_TEXT_BELOW or not label_visible("label", zoom):
+        if not self.shown():
             return
-        pal = QApplication.palette()
+        tk = theme.current()
         painter.setRenderHint(QPainter.Antialiasing)
-        bg = QColor(pal.base().color())
-        bg.setAlpha(225)
+        bg = QColor(tk["canvas"])
+        bg.setAlpha(235)
         painter.setPen(Qt.NoPen)
         painter.setBrush(bg)
         r = self.boundingRect()
         painter.drawRoundedRect(r, 4, 4)
+        k = font_scale(self._name(), self._zoom())
+        painter.save()
+        painter.scale(k, k)
         painter.setFont(self._font())
-        painter.setPen(pal.windowText().color())
-        painter.drawText(r, Qt.AlignCenter, self.text)
+        painter.setPen(QColor(tk["text_muted"]))
+        painter.drawText(
+            QRectF(r.left() / k, r.top() / k, r.width() / k, r.height() / k),
+            Qt.AlignCenter,
+            self.text,
+        )
+        painter.restore()
 
 
 class LinkItem(QGraphicsItem):
@@ -98,6 +121,7 @@ class LinkItem(QGraphicsItem):
         self.link = link
         self.path = QPainterPath()
         self.label = LinkLabel(self)
+        self._hover = False
         self.setFlags(QGraphicsItem.ItemIsSelectable)
         self.setAcceptHoverEvents(True)
         self.setZValue(1)
@@ -133,7 +157,7 @@ class LinkItem(QGraphicsItem):
                 grid=CELL / 4,
             )
             self.route = points
-            path = rounded_path(points, 14.0 if self.link.kind == "fiber" else 8.0)
+            path = rounded_path(points, 10.0)
         self.path = path
         text, italic = label_text(self.canvas.document, self.link)
         self.label.set_text(text, italic)
@@ -156,19 +180,24 @@ class LinkItem(QGraphicsItem):
         stroker = QPainterPathStroker()
         stroker.setWidth(10)
         out = stroker.createStroke(self.path)
-        out.addRect(self._label_rect())
+        if self.label.shown():
+            out.addRect(self._label_rect())
         return out
 
     def boundingRect(self) -> QRectF:
         return self.shape().boundingRect().adjusted(-6, -6, 6, 6)
 
     def hoverEnterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
         self.canvas.show_link_card(self.link_id, event.screenPos())
 
     def hoverMoveEvent(self, event) -> None:
         self.canvas.show_link_card(self.link_id, event.screenPos())
 
     def hoverLeaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
         self.canvas.hide_link_card()
 
     def mouseDoubleClickEvent(self, event) -> None:
@@ -179,27 +208,39 @@ class LinkItem(QGraphicsItem):
         if self.path.isEmpty():
             return
         painter.setRenderHint(QPainter.Antialiasing)
-        pal = QApplication.palette()
-        color = LINK_COLORS[self.link.kind]
+        tk = theme.current()
+        color = QColor(tk["text_muted"])
+        color.setAlphaF(WIRE_ALPHA)
         info = self.canvas.link_infos.get(self.link_id)
         if info is not None and self.link.kind != "cable" and info.color is not None:
             if info.power_w > 0 or (info.photons_hz or 0) > 0:
-                color = info.color
-        severity = self.canvas.highlights.get(self.link_id)
+                tinted = mix(QColor(info.color), QColor(tk["text_muted"]), 0.3)
+                color = readable_on(tinted, QColor(tk["canvas"]), 3.5)
         painter.setBrush(Qt.NoBrush)
-        if severity in SEVERITY_COLORS:
-            glow = QColor(SEVERITY_COLORS[severity])
-            glow.setAlpha(120)
-            painter.setPen(QPen(glow, 8))
+        marked = severity_color(self.canvas.highlights.get(self.link_id))
+        if marked is not None:
+            glow = QColor(marked)
+            glow.setAlpha(70)
+            painter.setPen(QPen(glow, 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             painter.drawPath(self.path)
-        if self.isSelected():
-            glow = QColor(pal.highlight().color())
-            glow.setAlpha(130)
-            painter.setPen(QPen(glow, 8))
-            painter.drawPath(self.path)
+            color = marked
+        active = self.isSelected() or self._hover
+        if active:
+            color = QColor(tk["accent"])
+        fiber = self.link.kind == "fiber"
+        width = (3.0 if active else 2.5) if fiber else (2.0 if active else 1.5)
+        floor = MIN_WIRE_PIXELS * (5 / 3 if fiber else 1.0)
+        width = max(width, floor / max(getattr(self.canvas, "zoom", 1.0), 1e-3))
+        pen = QPen(color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         if self.link.kind == "cable":
-            pen = QPen(color, 1.2, Qt.DashLine)
-        else:
-            pen = QPen(color, 2.0)
+            pen.setStyle(Qt.CustomDashLine)
+            pen.setDashPattern([3.0, 2.5])
+            pen.setCapStyle(Qt.FlatCap)
         painter.setPen(pen)
         painter.drawPath(self.path)
+        if fiber:
+            core = max(1.0, 0.4 * width)
+            painter.setPen(
+                QPen(QColor(tk["canvas"]), core, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            )
+            painter.drawPath(self.path)

@@ -1,6 +1,6 @@
 type: WavePlate
 manufacturer: generic
-model: multi-order half-wave plate, 633 nm (order 10)
+model: Multi-order half-wave plate, 633 nm (order 10)
 description: 'Cheap multi-order plate: very sensitive to wavelength and temperature.'
 params:
   retardance: 0.5

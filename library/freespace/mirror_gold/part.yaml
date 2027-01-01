@@ -1,6 +1,6 @@
 type: Mirror
 manufacturer: generic
-model: protected gold mirror, 25.4 mm
+model: Protected gold mirror, 25.4 mm
 params:
   wavefront_error: 0.05
   damage_threshold_cw: 500.0

@@ -1,6 +1,6 @@
 type: Objective
 manufacturer: generic
-model: 4x objective, NA 0.1
+model: 4× microscope objective, NA 0.1
 params:
   wavefront_error: 0.05
   effective_focal_length:

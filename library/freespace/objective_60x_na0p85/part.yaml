@@ -1,6 +1,6 @@
 type: Objective
 manufacturer: generic
-model: 60x objective, NA 0.85
+model: 60× microscope objective, NA 0.85
 params:
   wavefront_error: 0.05
   effective_focal_length:

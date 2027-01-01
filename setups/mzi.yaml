@@ -1,13 +1,14 @@
 name: Mach-Zehnder interferometer
-description: equal arms, so all of the light leaves through bs2.out_b
+description: >-
+  Equal arms, so all of the light leaves through output B of the second beam splitter.
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: bs1, part: freespace/beamsplitter_50_50, position: [4, 0]}
   - {id: m1, part: freespace/mirror_ideal, position: [8, 0]}
-  - {id: m2, part: freespace/mirror_ideal, position: [4, 4]}
-  - {id: bs2, part: freespace/beamsplitter_50_50, position: [8, 4]}
-  - {id: pd1, part: detectors/photodiode_generic, position: [12, 4]}
-  - {id: pd2, part: detectors/photodiode_generic, position: [8, 8]}
+  - {id: m2, part: freespace/mirror_ideal, position: [4, 4], flipped: true, rotation: 90}
+  - {id: bs2, part: freespace/beamsplitter_50_50, position: [8, 4], flipped: true, rotation: 90}
+  - {id: pd1, part: detectors/photodiode_generic, position: [8, 8], rotation: 270}
+  - {id: pd2, part: detectors/photodiode_generic, position: [12, 4]}
 links:
   - {id: in, kind: free_space, from: laser.out, to: bs1.in_a, length: 100 mm}
   - {id: a1, kind: free_space, from: bs1.out_a, to: m1.in, length: 100 mm}

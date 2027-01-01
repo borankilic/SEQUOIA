@@ -1,6 +1,6 @@
 type: WavePlate
 manufacturer: generic
-model: achromatic half-wave plate, 500-900 nm
+model: Achromatic half-wave plate, 500–900 nm
 params:
   retardance: 0.5
   design_wavelength:

@@ -7,9 +7,17 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 import sequoia.components.builtin  # noqa: F401
 from sequoia.cli import resolve_library
+from sequoia.gui import theme
 from sequoia.gui.main_window import MainWindow
 from sequoia.gui.start_screen import StartScreen
 from sequoia.library.store import Library
+
+
+def application() -> QApplication:
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    if not app.property("sequoia_theme"):
+        theme.apply(app)
+    return app
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -45,7 +53,7 @@ def create_window(
     args = parse_args(argv)
     if setup is not None:
         args.setup = setup
-    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app = application()
     app.setApplicationName("SEQUOIA")
     app.setOrganizationName("SEQUOIA")
     root = find_library(args.library, args.setup)
@@ -79,7 +87,7 @@ def show_start_screen(
     settings: QSettings | None = None,
     templates_root: Path | None = None,
 ) -> StartScreen:
-    QApplication.instance() or QApplication(sys.argv[:1])
+    application()
     screen = StartScreen(templates_root, settings)
     screen.windows = []
 
@@ -90,6 +98,7 @@ def show_start_screen(
         if task is not None:
             window.show_task(task)
         screen.windows.append(window)
+        theme.fade_in(window)
         window.show()
         screen.close()
 
@@ -125,7 +134,7 @@ def open_start_screen(
 
 
 def run(argv: list[str] | None = None) -> int:
-    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app = application()
     if parse_args(argv).setup is None:
         screen = show_start_screen(argv)
         screen.show()

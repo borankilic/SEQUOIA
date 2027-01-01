@@ -24,6 +24,7 @@ from sequoia.gui.beamcard import build_link_infos
 from sequoia.gui.canvas import CanvasScene, CanvasView, plan_layout
 from sequoia.gui.canvas.items import CELL
 from sequoia.gui.document import SetupDocument
+from sequoia.gui.help_text import explain_action
 from sequoia.gui.inspector import InspectorPanel
 from sequoia.gui.library_manager import LibraryManager
 from sequoia.gui.palette import Palette
@@ -150,12 +151,19 @@ class MainWindow(QMainWindow):
         self.results_dock = self._dock(
             self.results, "Results", "dock_results", Qt.DockWidgetArea.BottomDockWidgetArea
         )
-        self.palette.setMinimumWidth(240)
-        self.inspector.setMinimumWidth(330)
+        self.palette.setMinimumWidth(200)
+        self.inspector.setMinimumWidth(280)
         self.results.setMinimumHeight(110)
+        self._layout_restored = False
         self.resize(1500, 920)
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [300, 400], Qt.Horizontal)
-        self.resizeDocks([self.results_dock], [300], Qt.Vertical)
+        self._default_dock_sizes()
+
+    def _default_dock_sizes(self) -> None:
+        w, h = self.width(), self.height()
+        left = int(min(330, max(200, 0.19 * w)))
+        right = int(min(420, max(280, 0.26 * w)))
+        self.resizeDocks([self.palette_dock, self.inspector_dock], [left, right], Qt.Horizontal)
+        self.resizeDocks([self.results_dock], [int(min(320, max(200, 0.33 * h)))], Qt.Vertical)
 
     def _action(self, text, slot, shortcut=None, checkable=False, checked=False) -> QAction:
         action = QAction(text, self)
@@ -244,6 +252,17 @@ class MainWindow(QMainWindow):
         self.act_autorun = self._action(
             "Auto-run", self.set_auto_run, checkable=True, checked=self.controller.auto_run
         )
+        for key, action in list(vars(self).items()):
+            tip = explain_action(key[4:]) if key.startswith("act_") else None
+            if tip and isinstance(action, QAction):
+                action.setToolTip(tip)
+                action.setStatusTip(tip)
+        for key, menu in (
+            ("add_probe", self.menu_add_probe),
+            ("add_instance", self.menu_add_instance),
+        ):
+            menu.menuAction().setStatusTip(explain_action(key))
+            menu.setToolTip(explain_action(key))
 
     def _build_menus(self) -> None:
         bar = self.menuBar()
@@ -289,6 +308,8 @@ class MainWindow(QMainWindow):
             ("Multimode (MM)", "mmf"),
         ):
             action = QAction(label, self, checkable=True, checked=kind == "smf")
+            action.setStatusTip(explain_action(f"fiber_{kind}"))
+            action.setToolTip(explain_action(f"fiber_{kind}"))
             action.triggered.connect(lambda _c=False, k=kind: self._set_new_fiber_kind(k))
             group.addAction(action)
             fiber_menu.addAction(action)
@@ -324,6 +345,8 @@ class MainWindow(QMainWindow):
         run.addAction(self.act_montecarlo)
         run.addAction(self.act_gaussian)
         run.addAction(self.act_fock)
+        for menu in (file_menu, edit, view, run):
+            menu.setToolTipsVisible(True)
 
     def _build_status_bar(self) -> None:
         self.run_label = QLabel("")
@@ -391,8 +414,10 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if not self._fitted:
             self._fitted = True
+            if not self._layout_restored:
+                self._default_dock_sizes()
             self.hint.setGeometry(self.view.viewport().rect())
-            QTimer.singleShot(0, self.view.fit_to_content)
+            QTimer.singleShot(0, self.view.fit_readable)
 
     def _update_hint(self) -> None:
         self.hint.setVisible(not self.document.setup.instances)
@@ -630,14 +655,13 @@ class MainWindow(QMainWindow):
         plan = plan_layout(self.document, (float(viewport.width()), float(viewport.height())))
         self.scene.apply_layout(plan.positions, plan.rotations)
         self.overlap_bar.hide()
-        self.view.fit_to_content()
+        self.view.fit_readable()
 
     def reset_layout(self) -> None:
         self.restoreState(self._default_state)
         for dock in (self.palette_dock, self.inspector_dock, self.results_dock):
             dock.show()
-        self.resizeDocks([self.palette_dock, self.inspector_dock], [280, 340], Qt.Horizontal)
-        self.resizeDocks([self.results_dock], [230], Qt.Vertical)
+        self._default_dock_sizes()
 
     def _ask_discard(self, _window) -> str:
         box = QMessageBox(self)
@@ -783,7 +807,7 @@ class MainWindow(QMainWindow):
         if not self.maybe_save():
             return False
         self._install_document(SetupDocument(self.library))
-        QTimer.singleShot(0, self.view.fit_to_content)
+        QTimer.singleShot(0, self.view.fit_readable)
         return True
 
     def open_dialog(self) -> bool:
@@ -808,7 +832,7 @@ class MainWindow(QMainWindow):
             self.show_error("Cannot open", f"{path}\n\n{type(exc).__name__}: {exc}")
             return False
         self._add_recent(Path(path))
-        self.view.fit_to_content()
+        self.view.fit_readable()
         self._check_overlap()
         if self.overlap_bar.isVisible():
             self._show_message("Some parts overlap; Auto layout can spread them out.")
@@ -889,7 +913,7 @@ class MainWindow(QMainWindow):
         if geometry is not None:
             self.restoreGeometry(geometry)
         if state is not None:
-            self.restoreState(state)
+            self._layout_restored = bool(self.restoreState(state))
         snap = self.settings.value("canvas/snap", True)
         snap = snap if isinstance(snap, bool) else str(snap).lower() != "false"
         self.act_snap.setChecked(snap)

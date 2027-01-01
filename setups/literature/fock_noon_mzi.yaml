@@ -1,0 +1,28 @@
+name: Two-photon (N00N) and single-photon fringes in a Mach-Zehnder, Fock backend
+description: >-
+  Literature check of two-photon interference in a balanced Mach-Zehnder (J. G. Rarity et al., Phys.
+  Rev. Lett. 65, 1348 (1990); M. W. Mitchell, J. S. Lundeen and A. M. Steinberg, Nature 429, 161
+  (2004)). Two single photons meet on a 50:50 beam splitter (Hong-Ou-Mandel: (|2,0⟩ − |0,2⟩)/√2),
+  pass a phase shifter in one arm and recombine. Expected photon-number probabilities P(1,1) = cos²φ
+  (fringe period 180°, twice the single-photon fringe frequency); with one photon removed P(0,1) =
+  cos²(φ/2) (period 360°).
+instances:
+  - {id: photon_a, part: sources/fock_1photon_810, position: [0, 0]}
+  - {id: photon_b, part: sources/fock_1photon_810, position: [0, 5]}
+  - {id: bs1, part: freespace/beamsplitter_50_50, position: [6, 0], flipped: true, rotation: 180}
+  - {id: phase, part: polarization/phase_shifter_ideal, position: [12, 0]}
+  - {id: bs2, part: freespace/beamsplitter_50_50, position: [18, 0]}
+  - {id: spad_1, part: detectors/spad_si_generic, position: [22, 0], settings: {input: free_space}}
+  - {id: spad_2, part: detectors/spad_si_generic, position: [22, 5], settings: {input: free_space}}
+  - {id: tagger, part: electronics/tagger_generic_4ch, position: [28, 1.5]}
+links:
+  - {id: s_a, kind: free_space, from: photon_a.out, to: bs1.in_a, length: 100 mm}
+  - {id: s_b, kind: free_space, from: photon_b.out, to: bs1.in_b, length: 100 mm}
+  - {id: s_arm1, kind: free_space, from: bs1.out_a, to: phase.in, length: 50 mm}
+  - {id: s_arm2, kind: free_space, from: phase.out, to: bs2.in_a, length: 50 mm}
+  - {id: s_arm3, kind: free_space, from: bs1.out_b, to: bs2.in_b, length: 100 mm}
+  - {id: s_1, kind: free_space, from: bs2.out_a, to: spad_1.in, length: 50 mm}
+  - {id: s_2, kind: free_space, from: bs2.out_b, to: spad_2.in, length: 50 mm}
+  - {id: c_1, kind: cable, from: spad_1.out, to: tagger.ch1, delay: 0 ns}
+  - {id: c_2, kind: cable, from: spad_2.out, to: tagger.ch2, delay: 0 ns}
+analyses: []

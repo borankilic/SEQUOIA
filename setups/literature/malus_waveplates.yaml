@@ -1,0 +1,23 @@
+name: Malus' law and wave-plate polarization rotation
+description: >-
+  Classical polarization optics (E. Hecht, Optics, 5th ed., ch. 8; Malus 1809). A 780 nm laser (H,
+  extinction 1000) passes zero-order 780 nm half- and quarter-wave plates and a polarizer at 0°.
+  Expected: a HWP at θ rotates H to the angle 2θ, so the detected power follows cos²(2θ) (with
+  floors set by the laser and polarizer extinction ratios); with the QWP fast axis along the
+  polarization nothing changes; H through a QWP at +45° becomes circular, R = (H − iV)/√2 in
+  SEQUOIA's polarization convention (S₃ = −1), and half the power passes the polarizer. The plates
+  are made ideal (no λ/300 retardance error, unit transmission) by overrides.
+instances:
+  - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
+  - {id: hwp, part: polarization/hwp_780_zero_order, position: [6, 0], settings: {angle: 0 deg}, overrides: {retardance_error: 0, transmission: 1}}
+  - {id: qwp, part: polarization/qwp_780_zero_order, position: [12, 0], settings: {angle: 0 deg}, overrides: {retardance_error: 0, transmission: 1}}
+  - {id: pol, part: polarization/polarizer_generic, position: [18, 0]}
+  - {id: pd, part: detectors/photodiode_generic, position: [24, 0]}
+links:
+  - {id: s1, kind: free_space, from: laser.out, to: hwp.in, length: 100 mm}
+  - {id: s2, kind: free_space, from: hwp.out, to: qwp.in, length: 50 mm}
+  - {id: s3, kind: free_space, from: qwp.out, to: pol.in, length: 50 mm}
+  - {id: s4, kind: free_space, from: pol.out, to: pd.in, length: 50 mm}
+probes:
+  - {id: pol_state, part: probes/polarimeter, link: s3}
+  - {id: pm, part: probes/power_meter, link: s4}

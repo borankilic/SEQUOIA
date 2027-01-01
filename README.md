@@ -226,8 +226,10 @@ detector and tagger dead times event by event. What to expect:
 - The engine's singles are photon detection rates; the Monte Carlo counts clicks, so it is lower
   by the rate of pairs with both photons on one detector (a few percent for a leaky PBS, about
   10% in a HOM dip). The comparison table accounts for this.
-- Dead times of different detectors are correlated for coincident pairs; the rate engine treats
-  them independently, so coincidences differ by about 0.5% at 50 ns and 600 kHz.
+- A pair hits both detectors at once, so their dead times are correlated. The rate engine uses
+  the exact two-detector survival for equal dead times (first order in the pair rate for unequal
+  ones) and agrees with the Monte Carlo coincidences within statistical errors at 50 ns and 500 ns
+  dead time and 600 kHz singles.
 - Pair numbers are Poissonian unless a Schmidt number K is given (GUI: "Pairs per pulse, K";
   CLI: `--schmidt K`): pulsed sources then emit thermal (negative-binomial) pair numbers of K
   equally weighted modes. Thermal bunching of continuous sources on the coherence-time scale is
@@ -305,9 +307,11 @@ output-state probabilities, expected counts per window and per second (binomial 
 fixed number of windows over a duration), click patterns, marginals, heralded distributions and samples; *Import from setup*
 lists the components and inputs, *Extract to circuit editor* turns the drawn circuit into
 editable circuit elements. `sequoia fock FILE [--input 1,1,0] [--shots N] [--backend
-native|perceval]` runs the circuit engine headless; Perceval GUI circuits (version 2 JSON) import
-directly. The native engine needs no extra packages and is cross-checked against Perceval 1.3.1
-(extra `perceval`). See [docs/FOCK.md](docs/FOCK.md); `templates/fock_hom.yaml` is a ready example.
+native|perceval]` runs a circuit document headless, or a drawn setup file (such as
+`templates/fock_hom.yaml`) the way the Photon counts tab does; Perceval GUI circuits (version 2
+JSON) import directly. The native engine needs no extra packages and is cross-checked against Perceval 1.3.1
+(extra `perceval`). See [docs/FOCK.md](docs/FOCK.md); `templates/fock_hom.yaml` is a ready example
+(`sequoia fock templates/fock_hom.yaml`).
 
 ## Sweeps, optimization and budgets
 

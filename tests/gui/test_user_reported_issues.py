@@ -165,7 +165,8 @@ def test_simulation_run_exports_and_reruns(window, qtbot, tmp_path):
     from sequoia.runs import rerun_bundle
 
     open_template(qtbot, window, "hbt_heralded")
-    assert "Model" in window.results.rates_card.text()
+    assert "Chance coincidences" in window.results.rates_card.text()
+    assert not window.results.rates_card.isVisibleTo(window.results.counts)
     assert window.export_run(str(tmp_path / "bundle"))
     bundle = next((tmp_path / "bundle").rglob("run.json")).parent
     result = rerun_bundle(bundle)

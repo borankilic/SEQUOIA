@@ -218,8 +218,14 @@ exp = Experiment(Circuit(2).beam_splitter(0, 1), [1, 1], shots=1000, seed=1)
 print(run_experiment(exp).table())
 ```
 
-Experiment documents are YAML/JSON (`save_experiment`, `load_experiment`); `sequoia.fock.cli.main`
-runs one (`--shots --seed --backend --json --csv`; a Perceval GUI circuit needs `--input 1,1,0`).
+Experiment documents are YAML/JSON (`save_experiment`, `load_experiment`); `sequoia fock FILE`
+(`sequoia.fock.cli.main`) runs one (`--shots --seed --backend --json --csv`; a Perceval GUI circuit
+needs `--input 1,1,0`). Given a drawn setup file instead (a YAML document with `instances` and
+`links`, such as `templates/fock_hom.yaml`), it runs the setup like the Photon counts tab
+(`build_experiment_from_setup`, then `run_setup_experiment`) and prints the detector click patterns
+with their probabilities, potential clicks per second and sampled counts; `--detectors pnr` swaps
+the drawn detectors for ideal photon-number-resolving ones, `--duration` sets the acquisition time
+and `--library` the part library (default `library`, also looked up next to the setup file).
 `import_perceval_gui` reads the Perceval GUI version 1/2 JSON: waveguide loss `db_per_cm * length`
 before each element (no phase), active loss after it on both modes, detector efficiency in the
 detector model. Optional Perceval (`pip install 'sequoia[perceval]'`): `compare_with_perceval`,

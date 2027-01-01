@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -18,7 +19,9 @@ from PySide6.QtWidgets import (
 from sequoia.components.base import PortDirection, PortKind
 from sequoia.data import Duration
 from sequoia.gui.document import ANALYSIS_TYPES, SetupDocument, check_analysis
-from sequoia.gui.inspector.fields import ScalarEditor, analyze
+from sequoia.gui.help_text import explain, tooltip_html
+from sequoia.gui.inspector.fields import HelpGlyph, ScalarEditor, analyze
+from sequoia.gui.names import ANALYSIS_TITLES, analysis_label, channel_label
 
 _DESCRIBE = {
     "coincidences": "coincidences between two channels in a window",
@@ -34,6 +37,9 @@ _ROLES = {
 }
 
 
+NO_ANALYSES = "No analyses yet — add one to count coincidences or histograms."
+
+
 def tagger_channels(document: SetupDocument) -> list[str]:
     out = []
     for inst in document.setup.instances:
@@ -41,15 +47,6 @@ def tagger_channels(document: SetupDocument) -> list[str]:
             if port.kind == PortKind.ELECTRICAL and port.direction == PortDirection.IN:
                 out.append(f"{inst.id}.{port.name}")
     return out
-
-
-def _summary(spec: dict[str, Any]) -> str:
-    kind = spec.get("type", "?")
-    if kind == "heralded_g2":
-        chans = [spec.get("herald"), spec.get("a"), spec.get("b")]
-    else:
-        chans = list(spec.get("channels") or [])
-    return f"{spec.get('name', '?')}  [{kind}]  " + " x ".join(str(c) for c in chans if c)
 
 
 class AnalysisForm(QWidget):
@@ -70,11 +67,10 @@ class AnalysisForm(QWidget):
         self.name = QLineEdit(self._base.get("name", default_name))
         self.kind = QComboBox()
         for kind in ANALYSIS_TYPES:
-            self.kind.addItem(kind, kind)
+            self.kind.addItem(ANALYSIS_TITLES.get(kind, kind), kind)
         self.kind.setCurrentIndex(
             max(0, self.kind.findData(self._base.get("type", "coincidences")))
         )
-        self.kind.setToolTip("\n".join(f"{k}: {v}" for k, v in _DESCRIBE.items()))
         self.channel_labels = [QLabel() for _ in range(3)]
         self.channel_combos = [QComboBox() for _ in range(3)]
         duration = analyze(Duration)
@@ -96,24 +92,42 @@ class AnalysisForm(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 4)
-        self._rows: dict[str, tuple[QLabel, QWidget]] = {}
+        self._rows: dict[str, tuple[QWidget, QWidget]] = {}
+        self.helps: dict[str, HelpGlyph] = {}
 
-        def row(key: str, text: str, widget: QWidget) -> None:
-            label = QLabel(text)
-            layout.addWidget(label)
+        def head(key: str, label: QLabel, title: str, text: str) -> QWidget:
+            box = QWidget()
+            line = QHBoxLayout(box)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(5)
+            line.addWidget(label)
+            tip = tooltip_html(title, text)
+            label.setToolTip(tip)
+            self.helps[key] = HelpGlyph(tip, box)
+            line.addWidget(self.helps[key])
+            line.addStretch(1)
+            return box
+
+        def row(key: str, text: str, widget: QWidget, help_key: str) -> None:
+            box = head(key, QLabel(text), text, explain("analysis", help_key))
+            widget.setToolTip(box.findChild(QLabel).toolTip())
+            layout.addWidget(box)
             layout.addWidget(widget)
-            self._rows[key] = (label, widget)
+            self._rows[key] = (box, widget)
 
-        row("name", "Name", self.name)
-        row("type", "Type", self.kind)
+        row("name", "Name", self.name, "name")
+        row("type", "Type", self.kind, "type")
         for i in range(3):
-            layout.addWidget(self.channel_labels[i])
+            box = head(
+                f"ch{i}", self.channel_labels[i], "Tagger input", explain("analysis", "channels")
+            )
+            layout.addWidget(box)
             layout.addWidget(self.channel_combos[i])
-            self._rows[f"ch{i}"] = (self.channel_labels[i], self.channel_combos[i])
-        row("window", "Coincidence window (a duration, e.g. 1 ns)", self.window)
-        row("range", "Histogram range (a duration, e.g. 10 ns)", self.range)
-        row("bins", "Bins", self.bins)
-        row("center", "Centre", self.center)
+            self._rows[f"ch{i}"] = (box, self.channel_combos[i])
+        row("window", "Coincidence window (a duration, e.g. 1 ns)", self.window, "window")
+        row("range", "Histogram range (a duration, e.g. 10 ns)", self.range, "range")
+        row("bins", "Bins", self.bins, "bins")
+        row("center", "Centre", self.center, "center")
         layout.addWidget(self.error)
         buttons = QHBoxLayout()
         buttons.addWidget(self.apply_button)
@@ -130,9 +144,9 @@ class AnalysisForm(QWidget):
     def _fill_combo(self, combo: QComboBox, current: str | None) -> None:
         combo.clear()
         for channel in self._channels:
-            combo.addItem(channel, channel)
+            combo.addItem(channel_label(channel), channel)
         if current and combo.findData(current) < 0:
-            combo.addItem(f"{current} (not in this setup)", current)
+            combo.addItem(f"{channel_label(current)} (not in this setup)", current)
         combo.setCurrentIndex(combo.findData(current) if current else (0 if combo.count() else -1))
 
     def _load(self, spec: dict[str, Any]) -> None:
@@ -169,7 +183,11 @@ class AnalysisForm(QWidget):
             label.setVisible(visible)
             combo.setVisible(visible)
             if visible:
-                label.setText(f"Tagger input: {roles[i]}")
+                self.channel_labels[i].setText(f"Tagger input: {roles[i]}")
+                key = {"herald": "herald", "a": "a", "b": "b"}.get(roles[i], "channels")
+                tip = tooltip_html(f"Tagger input: {roles[i]}", explain("analysis", key))
+                for widget in (self.channel_labels[i], self.helps[f"ch{i}"], combo):
+                    widget.setToolTip(tip)
         timed = kind in ("coincidences", "heralded_g2")
         for key in ("window",):
             for widget in self._rows[key]:
@@ -253,6 +271,9 @@ class AnalysesEditor(QWidget):
         self._index: int | None = None
         self.list = QListWidget()
         self.list.setMaximumHeight(110)
+        self.empty = QLabel(NO_ANALYSES)
+        self.empty.setProperty("role", "muted")
+        self.empty.setWordWrap(True)
         self.add_button = QPushButton("Add")
         self.edit_button = QPushButton("Edit")
         self.remove_button = QPushButton("Remove")
@@ -270,6 +291,7 @@ class AnalysesEditor(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.addWidget(self.list)
+        self._layout.addWidget(self.empty)
         self._layout.addLayout(row)
         self._layout.addWidget(self.hint)
         self._layout.addWidget(self.error)
@@ -289,15 +311,30 @@ class AnalysesEditor(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         for spec in self.document.setup.analyses:
-            self.list.addItem(_summary(spec))
+            item = QListWidgetItem(analysis_label(spec), self.list)
+            kind = spec.get("type", "")
+            item.setToolTip(
+                tooltip_html(
+                    ANALYSIS_TITLES.get(kind, kind), _DESCRIBE.get(kind, "").capitalize() + "."
+                )
+            )
         if self.list.count():
             self.list.setCurrentRow(min(max(current, 0), self.list.count() - 1))
         self.list.blockSignals(False)
+        self._fit_list()
         channels = tagger_channels(self.document)
         self.hint.setText(
             "" if channels else "Add a time tagger and connect detectors to it to define analyses."
         )
         self._update_buttons()
+
+    def _fit_list(self) -> None:
+        count = self.list.count()
+        self.list.setVisible(bool(count))
+        self.empty.setVisible(not count)
+        if count:
+            rows = sum(self.list.sizeHintForRow(i) for i in range(min(count, 5)))
+            self.list.setFixedHeight(min(rows + 2 * self.list.frameWidth() + 2, 110))
 
     def _update_buttons(self) -> None:
         has_row = self.list.currentRow() >= 0

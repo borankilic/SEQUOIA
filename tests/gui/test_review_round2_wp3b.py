@@ -131,8 +131,8 @@ def test_compare_tab_is_registered_with_the_run_guard(window):
 def test_diagnostics_show_engine_and_run_sorted(window, qtbot):
     open_template(qtbot, window, "hbt_heralded")
     r = window.results
-    headers = [r.diagnostics.horizontalHeaderItem(c).text() for c in range(6)]
-    assert headers == ["", "Engine", "Run", "Code", "Subject", "Message"]
+    headers = [r.diagnostics.horizontalHeaderItem(c).text() for c in range(7)]
+    assert headers == ["", "Engine", "Run", "Problem", "Subject", "Message", "Code"]
     r.set_engine_issues(
         "Gaussian",
         [
@@ -143,7 +143,7 @@ def test_diagnostics_show_engine_and_run_sorted(window, qtbot):
         ],
     )
     rows = [
-        [r.diagnostics.item(i, c).text() for c in range(1, 6)]
+        [r.diagnostics.item(i, c).text() for c in (1, 2, 6, 4, 5)]
         for i in range(r.diagnostics.rowCount())
     ]
     tagged = next(row for row in rows if row[2] == "gaussian_truncated")
@@ -179,7 +179,7 @@ def test_rate_counts_name_rates_and_denominators(window, qtbot):
     window.show_tool(r.counts)
     assert "non-paralyzable dead time" in r.help.text()
     link_headers = [r.links.horizontalHeaderItem(c).text() for c in range(r.links.columnCount())]
-    assert "P end [mW]" in link_headers and "Pair photons [1/s]" in link_headers
+    assert "Power at end [mW]" in link_headers and "Pair photons [1/s]" in link_headers
 
 
 def test_metric_text_gives_reasons():

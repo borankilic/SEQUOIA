@@ -1,7 +1,7 @@
 type: Laser
 manufacturer: generic
 model: 405 nm CW diode laser, collimated
-description: Generic placeholder pump laser. Replace with the lab's measured values.
+description: Typical pump laser, not a vendor part. Replace with the lab's measured values.
 params:
   wavelength: {value: 405, unit: nm, provenance: {source: ideal-default, note: generic placeholder}}
   power: {value: 10, unit: mW, provenance: {source: ideal-default, note: generic placeholder}}

@@ -1,8 +1,8 @@
-name: Malus' law polarization analysis
-description: >
+name: Malus's law polarization analysis
+description: >-
   780 nm laser, a half-wave plate and a linear polarizer in front of a photodiode. Sweep the
-  half-wave plate angle (a rotation of theta turns the polarization by 2 theta) to trace the
-  cos^2 transmission of Malus' law, limited by the polarizer extinction ratio.
+  half-wave plate angle (turning the plate by θ turns the polarization by 2θ) to trace the cos²
+  transmission of Malus' law, limited by the polarizer extinction ratio.
 instances:
   - {id: laser, part: sources/laser_780_cw, position: [0, 0]}
   - {id: hwp, part: polarization/hwp_810, position: [6, 0], settings: {angle: 11.25 deg}}

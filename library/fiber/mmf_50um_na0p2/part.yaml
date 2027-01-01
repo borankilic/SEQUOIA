@@ -1,6 +1,6 @@
 type: OpticalFiber
 manufacturer: generic
-model: 50 um core multimode fiber, NA 0.2
+model: 50 µm core multimode fiber, NA 0.2
 params:
   kind: mmf
   numerical_aperture: 0.2

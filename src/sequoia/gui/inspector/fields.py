@@ -10,7 +10,8 @@ from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import PydanticUndefined
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,12 +25,16 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QStackedWidget,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
 from sequoia import data
+from sequoia.components.base import registered_types
 from sequoia.data import Curve, FileRef, Scalar, Surface
+from sequoia.gui.help_text import explain, literal_label, tooltip_html
+from sequoia.gui.names import field_label
 
 MISSING = object()
 NONE_TYPE = type(None)
@@ -44,6 +49,15 @@ QLineEdit[state="default"], QDoubleSpinBox[state="default"], QSpinBox[state="def
 }
 QLabel[role="error"] { color: #c0392b; }
 QLabel[role="muted"] { color: palette(placeholder-text); }
+QLabel[role="help"] {
+    color: palette(placeholder-text);
+    border: 1px solid palette(mid);
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: normal;
+    padding: 0px;
+}
+QLabel[role="help"]:hover { color: palette(text); border-color: palette(text); }
 QLabel[role="badge"] {
     color: palette(placeholder-text);
     border: 1px solid palette(mid);
@@ -56,11 +70,11 @@ _DIMENSIONS = {
     "Length": ("length", "810 nm"),
     "Duration": ("time", "50 ns"),
     "Power": ("power", "10 mW"),
-    "Temperature": ("temperature", "25 degC"),
-    "Angle": ("angle", "45 deg"),
+    "Temperature": ("temperature", "25 °C"),
+    "Angle": ("angle", "45°"),
     "Frequency": ("frequency", "80 MHz"),
     "Rate": ("rate", "100 Hz"),
-    "Current": ("current", "10 uA"),
+    "Current": ("current", "10 µA"),
     "Voltage": ("voltage", "5 V"),
     "NonlinearCoefficient": ("nonlinear coefficient", "3.9 pm/V"),
     "Dimensionless": ("dimensionless", "0.5"),
@@ -210,12 +224,38 @@ def value_text(value: Any) -> str:
         return _num(value)
     if isinstance(value, dict) and "value" in value:
         return _scalar_text(value["value"], value.get("unit", "1"))
+    if isinstance(value, str):
+        match = _QUANTITY.match(value)
+        if match and _UNIT_TOKEN.search(match.group(2)):
+            return _scalar_text(float(match.group(1)), match.group(2))
     return str(value)
+
+
+_SHOWN_UNITS = {
+    "deg": "°",
+    "degC": "°C",
+    "um": "µm",
+    "uW": "µW",
+    "uA": "µA",
+    "us": "µs",
+    "uV": "µV",
+    "uJ": "µJ",
+    "urad": "µrad",
+}
+_UNIT_TOKEN = re.compile(r"\b(" + "|".join(_SHOWN_UNITS) + r")\b")
+_QUANTITY = re.compile(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z].*?)\s*$")
+
+
+def shown_unit(unit: str) -> str:
+    return _UNIT_TOKEN.sub(lambda m: _SHOWN_UNITS[m.group(1)], unit)
 
 
 def _scalar_text(number: float, unit: str) -> str:
     if unit.strip() in ("", "1"):
         return _num(number)
+    unit = shown_unit(unit.strip())
+    if unit == "°":
+        return f"{_num(number)}°"
     return f"{_num(number)} {unit}"
 
 
@@ -277,6 +317,91 @@ def run_import_dialog(parent: QWidget | None) -> Curve | None:
     if dialog.exec():
         return dialog.curve()
     return None
+
+
+class HelpGlyph(QLabel):
+    def __init__(self, tip: str, parent: QWidget | None = None) -> None:
+        super().__init__("?", parent)
+        self.setProperty("role", "help")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFixedSize(15, 15)
+        self.setCursor(Qt.CursorShape.WhatsThisCursor)
+        self.setToolTip(tip)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(400)
+        self._timer.timeout.connect(self._show)
+
+    def _show(self) -> None:
+        QToolTip.showText(self.mapToGlobal(QPoint(0, self.height() + 2)), self.toolTip(), self)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            return True
+        return super().event(event)
+
+    def enterEvent(self, event) -> None:
+        self._timer.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._timer.stop()
+        QToolTip.hideText()
+        super().leaveEvent(event)
+
+
+def section_title(title: str, text: str | None, parent: QWidget | None = None) -> QWidget:
+    box = QWidget(parent)
+    row = QHBoxLayout(box)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(5)
+    box.label = QLabel(title, box)
+    font = box.label.font()
+    font.setWeight(QFont.Weight.DemiBold)
+    box.label.setFont(font)
+    row.addWidget(box.label)
+    box.help = None
+    if text:
+        tip = tooltip_html(title, text)
+        box.label.setToolTip(tip)
+        box.help = HelpGlyph(tip, box)
+        row.addWidget(box.help, 0, Qt.AlignmentFlag.AlignVCenter)
+    row.addStretch(1)
+    return box
+
+
+_UNITS = {
+    "length": "m, mm, µm or nm",
+    "time": "s, ns, ps or fs",
+    "power": "W, mW or µW",
+    "temperature": "°C or K",
+    "angle": "° or rad",
+    "frequency": "Hz, MHz or GHz",
+    "rate": "per second (Hz)",
+    "current": "A, mA or µA",
+    "voltage": "V",
+    "nonlinear coefficient": "pm/V",
+}
+
+
+def unit_hint(spec: FieldSpec) -> str:
+    target = spec.value if spec.kind == "curve_or_value" and spec.value else spec
+    labels = [x for x in target.labels if x != "dimensionless"]
+    if "dimensionless" in target.labels and not labels:
+        return "number (no unit)" + (" or curve" if spec.kind == "curve_or_value" else "")
+    if not labels:
+        return {"curve": "curve vs wavelength", "surface": "2-D table"}.get(spec.kind, "")
+    text = " or ".join(_UNITS.get(x, x) for x in labels)
+    return text + (" or curve" if spec.kind == "curve_or_value" else "")
+
+
+def help_type_for(model_cls: type[BaseModel]) -> tuple[str | None, str | None]:
+    for name, cls in registered_types().items():
+        if model_cls is cls.Settings:
+            return name, "settings"
+        if model_cls is cls.Params:
+            return name, "params"
+    return None, None
 
 
 class Editor(QWidget):
@@ -346,13 +471,9 @@ class ScalarEditor(Editor):
         self.edit = QLineEdit()
         self._example = spec.examples[0] if spec.examples else ""
         self._refresh_placeholder()
-        self.unit_label = QLabel(" / ".join(spec.labels))
-        self.unit_label.setProperty("role", "muted")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.edit, 1)
-        if spec.labels:
-            layout.addWidget(self.unit_label)
         self._shown = ""
         self._muted = False
         self.edit.textChanged.connect(self._on_text)
@@ -513,7 +634,7 @@ class LiteralEditor(Editor):
         self.spec = spec
         self.combo = _Combo()
         for value in spec.literals:
-            self.combo.addItem(str(value), value)
+            self.combo.addItem(literal_label(value), value)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.combo, 1)
@@ -758,8 +879,8 @@ class CurveEditor(Editor):
         prov = provenance_text(curve)
         src = f", {prov.splitlines()[0]}" if prov else ""
         self.info.setText(
-            f"{len(curve.x)} points; {curve.x_label} ({curve.x_unit}) -> "
-            f"{curve.y_label} ({curve.y_unit}){src}"
+            f"{len(curve.x)} points; {curve.x_label} ({shown_unit(curve.x_unit)}) → "
+            f"{curve.y_label} ({shown_unit(curve.y_unit)}){src}"
         )
         self.info.setToolTip(prov or "")
         plot = self.holder.plot
@@ -805,8 +926,8 @@ class SurfaceEditor(Editor):
         import pyqtgraph as pg
 
         self.info.setText(
-            f"{len(raw.x)} x {len(raw.y)} grid; {raw.x_label} ({raw.x_unit}), "
-            f"{raw.y_label} ({raw.y_unit}) -> {raw.z_label} ({raw.z_unit})"
+            f"{len(raw.x)} × {len(raw.y)} grid; {raw.x_label} ({shown_unit(raw.x_unit)}), "
+            f"{raw.y_label} ({shown_unit(raw.y_unit)}) → {raw.z_label} ({shown_unit(raw.z_unit)})"
         )
         plot = self.holder.plot
         plot.clear()
@@ -936,6 +1057,8 @@ class FieldRow(QWidget):
         override_mode: bool = False,
         label: str | None = None,
         provenance_editable: bool = False,
+        glyph: bool = True,
+        inline: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -954,10 +1077,18 @@ class FieldRow(QWidget):
         self._committing = False
         self.is_set = False
 
-        self.label = QLabel(label or name)
+        title = label or field_label(name)
+        self.label = QLabel(title)
+        self.label.setWordWrap(False)
+        self.help = None
+        self.tip = ""
         if description:
-            self.label.setToolTip(description)
-            editor.setToolTip(description)
+            self.tip = tooltip_html(title, description, unit_hint(spec))
+            editor.setToolTip(self.tip)
+            editor.setWhatsThis(self.tip)
+            self.label.setToolTip(self.tip)
+            if glyph:
+                self.help = HelpGlyph(self.tip, self)
         self.optional_box = QCheckBox("set", self)
         self.optional_box.setVisible(spec.optional and can_unset)
         self.reset_button = QToolButton(self)
@@ -978,17 +1109,24 @@ class FieldRow(QWidget):
 
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(5)
         head.addWidget(self.label)
+        if self.help is not None:
+            head.addWidget(self.help, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addWidget(self.badge)
         head.addWidget(self.prov_button)
-        head.addStretch(1)
+        if inline:
+            head.addWidget(editor, 1)
+        else:
+            head.addStretch(1)
         head.addWidget(self.optional_box)
         head.addWidget(self.reset_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(2)
         layout.addLayout(head)
-        layout.addWidget(editor)
+        if not inline:
+            layout.addWidget(editor)
         layout.addWidget(self.error)
 
         editor.committed.connect(self._on_committed)
@@ -1084,9 +1222,6 @@ class FieldRow(QWidget):
         else:
             self.editor.clear_value()
         self.editor.set_muted(self._track_default and not is_set)
-        font = self.label.font()
-        font.setBold(self._track_default and is_set)
-        self.label.setFont(font)
         self.reset_button.setVisible(self._track_default and is_set)
         prov = provenance_text(shown) if present else None
         self.badge.setVisible(prov is not None)
@@ -1115,9 +1250,14 @@ class ModelForm(QWidget):
         descriptions: Mapping[str, str] | None = None,
         required: tuple[str, ...] = (),
         provenance_editable: bool = False,
+        help_type: str | None = None,
+        help_group: str | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        if help_type is None:
+            help_type, inferred = help_type_for(model_cls)
+            help_group = help_group or inferred
         self.model_cls = model_cls
         self.rows: dict[str, FieldRow] = {}
         self.defaults: dict[str, Any] = {}
@@ -1137,7 +1277,10 @@ class ModelForm(QWidget):
                 spec,
                 factory(spec),
                 commit,
-                description=(descriptions or {}).get(name) or info.description or "",
+                description=(descriptions or {}).get(name)
+                or explain(help_type, name, help_group)
+                or info.description
+                or "",
                 track_default=track_defaults,
                 override_mode=override_mode,
                 can_unset=name not in required,
@@ -1154,11 +1297,19 @@ class ModelForm(QWidget):
 
 
 class CollapsibleGroup(QWidget):
-    def __init__(self, title: str, content: QWidget, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        content: QWidget,
+        parent: QWidget | None = None,
+        help_text: str | None = None,
+    ) -> None:
         super().__init__(parent)
         self._title = title
         self.toggle = QToolButton()
-        self.toggle.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
+        self.toggle.setStyleSheet(
+            "QToolButton { border: none; background: transparent; font-weight: 600; }"
+        )
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setCheckable(True)
         self.toggle.setArrowType(Qt.ArrowType.RightArrow)
@@ -1170,7 +1321,18 @@ class CollapsibleGroup(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(line)
-        layout.addWidget(self.toggle)
+        self.help = None
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(5)
+        head.addWidget(self.toggle)
+        if help_text:
+            tip = tooltip_html(title, help_text)
+            self.toggle.setToolTip(tip)
+            self.help = HelpGlyph(tip, self)
+            head.addWidget(self.help, 0, Qt.AlignmentFlag.AlignVCenter)
+        head.addStretch(1)
+        layout.addLayout(head)
         layout.addWidget(content)
         self.toggle.toggled.connect(self._on_toggle)
 

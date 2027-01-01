@@ -33,9 +33,11 @@ def require_perceval():
 
 
 def perceval_version() -> str | None:
+    from importlib.metadata import PackageNotFoundError, version
+
     try:
-        return require_perceval().__version__
-    except ImportError:
+        return version("perceval-quandela")
+    except PackageNotFoundError:
         return None
 
 

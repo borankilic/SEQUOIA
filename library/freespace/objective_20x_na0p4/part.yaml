@@ -1,6 +1,6 @@
 type: Objective
 manufacturer: generic
-model: 20x objective, NA 0.4
+model: 20× microscope objective, NA 0.4
 params:
   wavefront_error: 0.05
   effective_focal_length:

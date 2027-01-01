@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from sequoia.gui.document import SetupDocument
+from sequoia.gui.help_text import explain, explain_section
 from sequoia.gui.inspector.fields import (
     MISSING,
     Editor,
@@ -26,6 +27,7 @@ from sequoia.gui.inspector.fields import (
     analyze,
     error_message,
     make_editor,
+    section_title,
 )
 from sequoia.measurement import HeraldCondition, Measurement, PulseClock, measurement_card
 
@@ -46,28 +48,9 @@ LABELS = {
     "accidentals": "Accidental estimator",
     "dead_time": "Dead-time model",
     "pulse_clock": "Pulse clock (tag analysis)",
-    "channels": "Detector -> tagger channel",
+    "channels": "Detector → tagger channel",
     "centers": "Centres per analysis",
     "conditions": "Heralding conditions",
-}
-HINTS = {
-    "purpose": "What this measurement is for; shown on the measurement card and in run records.",
-    "coincidence_window": "Full width of the coincidence window, the default for every "
-    "coincidence and heralded-g2 analysis that sets none.",
-    "acquisition_duration": "Acquisition time per setting (Monte Carlo, CHSH and plans use it).",
-    "repeats": "How often each setting is acquired.",
-    "accidentals": "auto: sidebands one pulse period away with a common pulse clock, else the "
-    "singles product. sideband: also off-peak windows for CW light. singles: S_a S_b x window.",
-    "dead_time": "non-paralyzable: the engines' dead-time model; none: dead times set to zero.",
-    "channels": "Detector id -> tagger channel (e.g. spad_s -> tagger.ch1); overrides the cable. "
-    "Analyses and conditions may then name the detector.",
-    "centers": "Fixed delay centre per analysis name (heralded g2: name.a, name.b), e.g. 0.5 ns; "
-    "analyses with an explicit centre keep it.",
-    "pulse_clock": "The pulse clock a time-tag analysis assumes: from the sources clocking each "
-    "channel, continuous (CW), one pair source for every channel, or an explicit rate.",
-    "conditions": "Herald channels must click, veto channels must not (channels or detector "
-    "ids, separated by commas). Photon counts lists each as a conditional view; an analysis "
-    "with 'condition: name' counts only events passing it.",
 }
 _CLOCKS = (
     ("from the sources", "sources"),
@@ -280,7 +263,7 @@ class MeasurementEditor(QWidget):
                 spec,
                 editor,
                 self._set,
-                description=HINTS[name],
+                description=explain("measurement", name),
                 label=LABELS[name],
                 parent=self,
             )
@@ -309,8 +292,9 @@ class MeasurementEditor(QWidget):
         self.error.setWordWrap(True)
         self.error.setVisible(False)
         layout.addWidget(self.error)
-        title = QLabel("<b>Measurement card</b>", self)
-        layout.addWidget(title)
+        layout.addWidget(
+            section_title("Measurement card", explain_section("measurement_card"), self)
+        )
         self.card = QLabel("", self)
         self.card.setWordWrap(True)
         self.card.setTextFormat(Qt.TextFormat.RichText)

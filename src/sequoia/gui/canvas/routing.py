@@ -349,7 +349,12 @@ def _route(
     eu = _unit(end_dir, (-toward[0], -toward[1]))
     cs = su[0] * ux + su[1] * uy
     ce = -(eu[0] * ux + eu[1] * uy)
-    if min(cs, ce) >= (_LOOSE_COS if prefer_straight else _STRICT_COS) and not any(
+    axis = su[0] * sd[0] + su[1] * sd[1] > 1 - 1e-9 and eu[0] * ed[0] + eu[1] * ed[1] > 1 - 1e-9
+    if axis:
+        straight = abs(toward[0] * sd[1] - toward[1] * sd[0]) < 0.5 and min(cs, ce) > 0
+    else:
+        straight = min(cs, ce) >= (_LOOSE_COS if prefer_straight else _STRICT_COS)
+    if straight and not any(
         segment_hits_rect(s, e, r, 0.0 if k in own else clearance) for k, r in enumerate(rects)
     ):
         return [s, e], True

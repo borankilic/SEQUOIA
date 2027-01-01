@@ -34,9 +34,9 @@ def test_hom_template_selects_the_delay_scan(window, qtbot):
     row = tab.rows[0]
     assert row.target.currentText() == "link:delay_arm.length"
     assert row.unit.text() == "mm" and row.points.value() == 41 and not row.log.isChecked()
-    assert row.start.value() < 100.66 < row.stop.value()
-    assert (row.start.value() + row.stop.value()) / 2 == pytest.approx(100.66, abs=1e-6)
-    assert tab.metric.currentText() == "analysis:hom.true_hz"
+    assert row.start.value() < 100.54 < row.stop.value()
+    assert (row.start.value() + row.stop.value()) / 2 == pytest.approx(100.54, abs=1e-6)
+    assert tab.metric_box.currentText() == "analysis:hom.true_hz"
     assert "HOM dip" in tab.status.text()
     assert "physical: >= 0 mm" in row.bounds.text()
 
@@ -47,7 +47,7 @@ def test_default_sweep_button_restores_the_task_sweep(window, qtbot):
     row = tab.rows[0]
     assert row.target.currentText() == "settings:hwp.angle"
     assert (row.start.value(), row.stop.value(), row.points.value()) == (0.0, 90.0, 46)
-    assert tab.metric.currentText() == "probe:pm.power_W"
+    assert tab.metric_box.currentText() == "probe:pm.power_W"
     row.target.setCurrentText("settings:pol.angle")
     assert (row.start.value(), row.stop.value(), row.points.value()) == (0.0, 180.0, 91)
     row.target.setCurrentText("overrides:laser.power")

@@ -20,7 +20,7 @@ RECIPES: dict[str, Recipe] = {
         Recipe(
             "Build check",
             ("Diagnostics", "Links", "Readouts && probes"),
-            "classical propagation and the rate engine, rerun after every edit",
+            "beam propagation and count-rate calculation, rerun after every edit",
             "Check that the drawn setup is complete before trusting any number: fix the errors in "
             "Diagnostics (click a row to select the part or link), follow power and beam size "
             "along Links, and read what detectors and probes see. Add a probe from the parts "
@@ -40,7 +40,7 @@ RECIPES: dict[str, Recipe] = {
         Recipe(
             "Source characterisation",
             ("Rate counts", "Histograms", "Gaussian", "Monte Carlo"),
-            "rate engine (Rate counts); Gaussian and Monte Carlo for multi-pair and timing checks",
+            "count-rate calculation (Rate counts); Gaussian and Monte Carlo for multi-pair and timing checks",
             "Commission a pair source: read singles, coincidences, CAR, heralding efficiency and "
             "heralded g2(0) in Rate counts, the coincidence peak in Histograms, multi-pair "
             "contamination versus pump power in Gaussian, and a simulated time-tag record in "
@@ -52,7 +52,7 @@ RECIPES: dict[str, Recipe] = {
         Recipe(
             "Two-photon interference",
             ("Rate counts", "Photon counts", "Sweeps"),
-            "rate engine (delay-dependent HOM visibility); Photon counts for circuit-level "
+            "count-rate calculation (delay-dependent HOM visibility); Photon counts for circuit-level "
             "photon-number interference",
             "Diagnose a HOM dip: the two-photon interference visibility (1 - C/C_distinguishable) "
             "is in Rate counts; sweep a delay or wave-plate angle in Sweeps to trace the dip. "
@@ -63,7 +63,7 @@ RECIPES: dict[str, Recipe] = {
         Recipe(
             "Polarization correlations / CHSH",
             ("CHSH", "Polarization"),
-            "rate engine at the four analyser-setting pairs",
+            "count-rate calculation at the four analyser-setting pairs",
             "Characterise polarization entanglement: CHSH lists the four setting pairs (a b, "
             "a b', a' b, a' b') with the four coincidence analyses of each, gives E and S raw and "
             "accidental-subtracted, and exports the acquisition plan. The Polarization joint "
