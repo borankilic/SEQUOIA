@@ -887,7 +887,10 @@ class CurveEditor(Editor):
         plot.clear()
         plot.plot(curve.x, curve.y, pen="#2a7ab0")
         for side in ("bottom", "left"):
-            plot.getAxis(side).enableAutoSIPrefix(False)
+            axis = plot.getAxis(side)
+            axis.autoSIPrefix = False
+            axis.autoSIPrefixScale = 1.0
+            axis.labelUnitPrefix = ""
         plot.getAxis("left").setWidth(56)
         plot.setLabel("bottom", _axis_text(curve.x_label, curve.x_unit))
         plot.setLabel("left", _axis_text(curve.y_label, curve.y_unit))
