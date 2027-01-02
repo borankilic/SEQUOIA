@@ -51,8 +51,11 @@ def style_plot(plot: pg.PlotWidget, x: str, y: str) -> None:
     for axis in ("left", "bottom"):
         item.getAxis(axis).setPen(fg)
         item.getAxis(axis).setTextPen(fg)
-    for axis in ("left", "bottom"):
-        item.getAxis(axis).enableAutoSIPrefix(False)
+    for name in ("left", "bottom"):
+        axis = item.getAxis(name)
+        axis.autoSIPrefix = False
+        axis.autoSIPrefixScale = 1.0
+        axis.labelUnitPrefix = ""
     item.setLabel("bottom", x)
     item.setLabel("left", y)
     item.showGrid(x=True, y=True, alpha=0.25)
@@ -812,6 +815,7 @@ class SpectraTab(LinkTab):
             )
             self.photon_curves.append(item)
             total += float(rate.sum())
+        self.plot.enableAutoRange()
         self.note.setText(f"{len(entries)} population(s), total {eng(total, 'Hz')}")
 
     def redraw(self, outcome: SimulationOutcome, link_id: str) -> None:
